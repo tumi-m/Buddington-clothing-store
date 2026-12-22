@@ -267,13 +267,13 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
         .replace('#include <map_fragment>', `
           #include <map_fragment>
-          diffuseColor.rgb *= vTint * mix(.10, 1.10, smoothstep(0., .85, vT)) * mix(1., .72, uWet);
+          diffuseColor.rgb *= vTint * mix(.10 + .5 * uSnow, 1.10, smoothstep(0., .85, vT)) * mix(1., .72, uWet);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.34))) * vec3(1.06, 1., .84), uSnow * .55);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * smoothstep(.18, .72, vT) * .88);`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * mix(.52, .9, smoothstep(.05, .60, vT)));`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, uWet);')
         // Both faces of a blade are lit by the same soft normal.
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35, 1., vT) * (1. - vCover);\nreflectedLight.directDiffuse *= 1. - .82 * vCover;\nreflectedLight.indirectSpecular *= vT * .6 * (1. - vCover);')
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35 + .4 * uSnow, 1., vT) * (1. - vCover);\nreflectedLight.directDiffuse *= 1. - .82 * vCover;\nreflectedLight.indirectSpecular *= vT * .6 * (1. - vCover);')
     }
     // Two sowings, two programs: three compares the source of the function
     // above, which reads the same for both.

@@ -225,12 +225,12 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture, print
         vec3 card = normalize((viewMatrix * vec4(.50, .10, .86, 0.)).xyz);
         float facing = .5 + .5 * dot(normal, card);
         reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * (uHaze * uSkyPower * 4. + uSun * uSunPower * .12) * facing * sqrt(max(facing, 0.));
-        reflectedLight.indirectDiffuse *= open * mix(.82, 1., smoothstep(.015, .16, dot(diffuseColor.rgb, vec3(.30, .59, .11))));
+        reflectedLight.indirectDiffuse *= open * mix(.94, 1., smoothstep(.015, .16, dot(diffuseColor.rgb, vec3(.30, .59, .11))));
         reflectedLight.indirectSpecular *= open;
         reflectedLight.directDiffuse *= mix(1., open, .35);
         // Balanced for the cloth, not the evening: under a warm sun navy stays
         // navy, and black is exposed for as black.
-        vec3 balance = mix(vec3(1.), dot(uSun, vec3(.30, .59, .11)) / max(uSun, vec3(.05)), .9 * step(uSun.b, uSun.r));
+        vec3 balance = mix(vec3(1.), dot(uSun, vec3(.30, .59, .11)) / max(uSun, vec3(.05)), .74 * step(uSun.b, uSun.r));
         balance *= mix(.66, 1., smoothstep(.015, .16, dot(diffuseColor.rgb, vec3(.30, .59, .11))));
         reflectedLight.directDiffuse *= balance;
         reflectedLight.directSpecular *= balance;

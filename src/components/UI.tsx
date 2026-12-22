@@ -90,7 +90,7 @@ export function UI(p: UIProps) {
   const { addItem } = useCart()
   const trial = useGaleTrial(p.selectedGarment, p.windStrength, !p.flightActive)
   const heldCount = p.garments.filter(g => trial.held.includes(g.id)).length
-  const tally = heldCount === p.garments.length ? `All ${heldCount}.` : `${heldCount} of ${p.garments.length}.`
+  const tally = heldCount === p.garments.length ? `All ${heldCount}.` : `${heldCount}\u00a0of\u00a0${p.garments.length}.`
   const name = useRef<HTMLHeadingElement>(null)
   const speed = useRef<HTMLSpanElement>(null)
   const lastWind = useRef(0.55)
