@@ -13,12 +13,14 @@ import { useCart, formatMoney, lineKey } from '../cart/CartContext'
 import type { CartItem } from '../cart/CartContext'
 import { SIZES, getSampleImage } from '../data/products'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { currentEntry, goTo, stepBack, useEntry } from '../hooks/useEntry'
+import { amend, currentEntry, goTo, stepBack, useEntry } from '../hooks/useEntry'
 import type { BagStage } from '../hooks/useEntry'
 import { ApplePayButton } from './ApplePayButton'
 import { AssetPlate } from './AssetPlate'
 
 const CLOSE_MS = 240
+/** Long enough to see that the checkout has opened. */
+const LOOK_MS = 600
 
 const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.1em]'
 const SLAB =
@@ -38,9 +40,14 @@ export function CartDrawer() {
   const order = useEntry(e => e.order)
   const panelRef = useRef<HTMLElement>(null)
 
-  // Going Forward can ask for a checkout with nothing left to pay for.
+  // Going Forward can ask for a checkout with nothing left to pay for, or with a
+  // size still to choose. That step is the bag from then on: a checkout nobody
+  // asked for must not open the moment the size is chosen.
   const payable = items.length > 0 && items.every(i => i.size)
   const wanted = asked === 'checkout' && !payable ? 'bag' : asked
+  useEffect(() => {
+    if (asked === 'checkout' && !payable) amend({ bag: 'bag' })
+  }, [asked, payable])
   // Leaving, the panel keeps its last face until it has slid away.
   const [last, setLast] = useState<{ stage: BagStage; order?: string }>({ stage: 'bag' })
   const shown = wanted ? { stage: wanted, order } : last
@@ -391,6 +398,7 @@ interface CheckoutStageProps {
 function CheckoutStage({ items, subtotal, typed, live, onPlaced }: CheckoutStageProps) {
   const [submitting, setSubmitting] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const openedAt = useRef(performance.now())
   const currency = items[0]?.currency ?? '£'
   const count = items.reduce((n, i) => n + i.qty, 0)
   const wrong = Object.keys(errors).length
@@ -411,7 +419,9 @@ function CheckoutStage({ items, subtotal, typed, live, onPlaced }: CheckoutStage
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (submitting) return
+    // Pay comes up where Checkout was. With the form already filled in, a second
+    // press meant for Checkout would place the order before anybody had seen it.
+    if (submitting || performance.now() - openedAt.current < LOOK_MS) return
     const form = e.currentTarget
     const data = new FormData(form)
     const found: Record<string, string> = {}
@@ -449,7 +459,7 @@ function CheckoutStage({ items, subtotal, typed, live, onPlaced }: CheckoutStage
 
         {/* Said plainly, because a card form that looks real and takes nothing
             is worse than one that admits what it is. */}
-        <p data-stage-head tabIndex={-1} className="border-b border-ink bg-fog px-4 py-3.5 text-[0.95rem] leading-snug outline-none sm:px-6">
+        <p data-stage-head tabIndex={-1} className="text-balance border-b border-ink bg-fog px-4 py-3.5 text-[0.95rem] leading-snug outline-none sm:px-6">
           Demonstration checkout: no card is charged and no details are sent anywhere.
         </p>
 

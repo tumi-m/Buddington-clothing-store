@@ -242,7 +242,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
 
         <div className="gutter absolute inset-x-0 bottom-0 z-[4] pb-6 md:max-w-[34vw] md:pb-12">
           <h1 className="sr-only md:hidden">Stand still.</h1>
-          <p className="max-w-[26rem] text-[1.02rem] leading-relaxed text-paper/85">
+          <p className="max-w-[26rem] text-balance text-[1.02rem] leading-relaxed text-paper/85">
             Clothes for the one person on the street who isn't in a hurry.
           </p>
           <button

@@ -166,3 +166,28 @@ document.addEventListener('scroll', e => {
   window.clearTimeout(resting)
   resting = window.setTimeout(saveScroll, 150)
 }, { capture: true, passive: true })
+
+// A double click is one request. Its first half can bring up another page, or the
+// next stage of the bag, and the second half then lands on whatever has come to lie
+// under the pointer: Pay, where Checkout was. So the second half goes nowhere if the
+// first has moved the visitor on. Keys have no need of this: focus has moved on too.
+//
+// The browser counts clicks for a mouse but not always for a finger, so taps are
+// told by time and place. 300 ms is what a phone itself takes for a double tap.
+const DOUBLE_TAP_MS = 300
+const SAME_SPOT_PX = 32
+let press = { x: 0, y: 0, at: -DOUBLE_TAP_MS, depth: 0 }
+window.addEventListener('click', e => {
+  if (e.detail === 0) return
+  const mouse = e instanceof PointerEvent && e.pointerType === 'mouse'
+  const again = mouse
+    ? e.detail > 1
+    : e.timeStamp - press.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - press.x, e.clientY - press.y) < SAME_SPOT_PX
+  if (again && press.depth !== entry.depth) {
+    press.at = e.timeStamp
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    return
+  }
+  press = { x: e.clientX, y: e.clientY, at: e.timeStamp, depth: entry.depth }
+}, { capture: true })

@@ -57,8 +57,8 @@ export function AssetPlate({
           ref={ref}
           src={src}
           alt={alt}
-          width={1200}
-          height={1500}
+          width={1440}
+          height={1800}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           onError={() => setFailed(true)}

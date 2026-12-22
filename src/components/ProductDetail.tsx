@@ -161,10 +161,12 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
           <div className="gutter shrink-0 pb-6 lg:px-0 lg:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pb-3 lg:px-10">
               <span id="size-label" className="text-[1rem] font-bold">Size</span>
-              <span className={`text-[0.92rem] text-mute [text-wrap:pretty] ${error ? 'buy-yields' : ''}`}>{fit}</span>
-              <p role="alert" className="w-full text-[0.95rem] font-semibold text-signal">
-                {error ? 'Choose a size first.' : ''}
-              </p>
+              <div className="buy-note">
+                <p className={`text-[0.92rem] text-mute [text-wrap:pretty] ${error ? 'buy-yields' : ''}`}>{fit}</p>
+                <p role="alert" className="w-full text-[0.95rem] font-semibold text-signal">
+                  {error ? 'Choose a size first.' : ''}
+                </p>
+              </div>
             </div>
             <div
               ref={sizesRef}

@@ -145,11 +145,16 @@
 }
 .lineup-piece:focus-within { flex-grow: 1.7; z-index: 1; }
 @media (max-width: 900px) {
-  .lineup { --tile: min(66vw, 24rem); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 0; min-height: 62svh; }
+  .lineup { --tile: min(66vw, 24rem); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: var(--cut-l); min-height: 62svh; }
   .lineup-piece, .lineup-piece:hover, .lineup-piece:focus-within { flex: 0 0 var(--tile); scroll-snap-align: start; }
   /* Sized off its own tile, so the first and the last keep both sleeves here too. */
   .lineup-piece img { height: min(calc(100% - 4.6rem), calc(var(--tile) * 1.7)); }
   .lineup-piece:last-child { overflow-x: clip; }
+}
+/* Between two cutouts, two whole pieces, so that wherever the rail stops, its end
+   included, no name lies under one. With no cutout the third still shows its edge. */
+@media (max-width: 900px) and (orientation: landscape) {
+  .lineup { --tile: min(24rem, (100vw - var(--cut-l) - var(--cut-r)) / 2 + max(0px, 2.5rem - var(--cut-l))); }
 }
 
 /* ── Hidden in the print ─────────────────────────────────────────────────── */
@@ -190,8 +195,8 @@
 .gale-film { object-position: 50% 60%; }
 /* Upright, the words take the foot of the screen, so the film ends above them:
    the hem is the point of it. */
-@media (max-aspect-ratio: 1/1) { video.gale-film { height: 82%; bottom: auto; object-position: 46% 100%; } }
-@media (max-width: 639px) { video.gale-film { height: 76%; object-position: 51% 100%; } }
+@media (max-aspect-ratio: 1/1) { video.gale-film { height: 82%; bottom: auto; object-position: 53% 100%; } }
+@media (max-width: 639px) { video.gale-film { height: 76%; object-position: 57% 100%; } }
 
 /* The glass is lit from within its own picture; the picture has no edge. */
 .glass-mark {

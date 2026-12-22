@@ -218,3 +218,20 @@ for the signature move. The engine was not edited.
 | 10 | play | invitation | kept; close enough, and not adjacent to anything that shares it |
 | 11 | intrigue | intrigue | the pattern had carried the retired gold palette; recoloured |
 | 12 | decision | decision | none |
+
+## Since the first build
+
+Everything above is the brief as it was written and built. What is live differs:
+
+- **Eleven acts, in a new order:** pulse, impatience, curiosity, amusement,
+  stillness (still the peak), warmth, desire, appetite, play, intrigue, decision.
+- **The authored silence is gone.** Seen cold, an empty dark screen read as a
+  page that had failed to load, not as a breath before the peak.
+- **The wordmark moved down the page.** It now follows the hand-off, so the brand
+  is named once the visitor knows what it stands for.
+- **Play is a film.** The coat in a gale, recorded from the store's own field,
+  replaces the line of type that only described it.
+- **Appetite shows the pieces.** Each garment is a digital sample, sewn from its
+  own flat pattern and path traced, and the page says so. When this was written
+  there were no pictures of them at all.
+- **The palette is cobalt, ink and fog.** The act grounds above name older tokens.

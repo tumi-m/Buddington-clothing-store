@@ -67,7 +67,24 @@ export default function App() {
 
   // A new page starts at the top; one gone back to starts where it was left.
   useLayoutEffect(() => {
-    scrollerRef.current?.scrollTo({ top: currentEntry().scroll })
+    const el = scrollerRef.current
+    const { scroll } = currentEntry()
+    el?.scrollTo({ top: scroll })
+    if (!el || !scroll) return
+    // After a reload the page is first set in a stand-in font and can be a line or
+    // two longer. The browser would shift the page to make up for each one, and the
+    // place would creep upwards with every reload. So it is held until the type is
+    // in, then set again, unless the visitor has scrolled by then.
+    const landed = el.scrollTop
+    let live = true
+    el.style.setProperty('overflow-anchor', 'none')
+    const release = () => el.style.removeProperty('overflow-anchor')
+    document.fonts.ready.then(() => {
+      if (!live) return
+      if (el.scrollTop === landed) el.scrollTo({ top: scroll })
+      release()
+    })
+    return () => { live = false; release() }
   }, [page])
 
   // The control that was pressed usually leaves with its page. Focus goes to the
@@ -111,7 +128,12 @@ export default function App() {
           aria-label={name}
           className="absolute inset-0"
         >
-          <FieldGate onNavigate={navigate} onBack={exitExperience} onFail={renewField}>
+          <FieldGate
+            onNavigate={navigate}
+            onBack={exitExperience}
+            onRetry={() => viewRef.current?.focus({ preventScroll: true })}
+            onFail={renewField}
+          >
             <Suspense fallback={<FieldLoading onNavigate={navigate} />}>
               <Experience
                 garment={garment}

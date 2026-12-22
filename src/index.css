@@ -579,8 +579,15 @@ input[type="range"]::-moz-range-thumb {
   .buy-row { min-height: 2.75rem; }
   .buy-text { padding-block: 1.4rem 1rem; }
   .buy-text > * + * { margin-top: 0.7rem; }
-  /* No room for the fit and the error too. The fit is in the list below as well. */
-  .buy-yields { display: none; }
+}
+/* The fit, and under it what is missing. Where the name is using every line there
+   is, the two share one place, and the fit keeps its height while it is out of
+   sight: a line more or less there would change the size of the name. */
+.buy-note { display: contents; }
+@media (min-width: 1024px) and (max-height: 819px) {
+  .buy-note { display: grid; align-items: baseline; }
+  .buy-note > * { grid-area: 1 / 1; }
+  .buy-yields { opacity: 0; }
 }
 
 .sound-panel {

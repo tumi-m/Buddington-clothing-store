@@ -4,7 +4,7 @@
 // new release that has replaced the file this tab was going to ask for. Without
 // a boundary here React would take the whole shop down with it.
 
-import { Component } from 'react'
+import { Component, createRef } from 'react'
 import type { ReactNode } from 'react'
 import type { View } from '../types'
 import { Nav } from './Nav'
@@ -45,6 +45,8 @@ export function FieldLoading({ onNavigate }: { onNavigate: (v: View) => void }) 
 interface FieldGateProps {
   onNavigate: (v: View) => void
   onBack: () => void
+  /** Called as Try again is pressed, and goes. Somebody has to take its focus. */
+  onRetry: () => void
   /** Called on each failure, to line up a fresh copy for the next try. */
   onFail: () => void
   children: ReactNode
@@ -52,12 +54,18 @@ interface FieldGateProps {
 
 export class FieldGate extends Component<FieldGateProps, { broken: boolean; failures: number }> {
   state = { broken: false, failures: 0 }
+  private action = createRef<HTMLButtonElement>()
 
   static getDerivedStateFromError() {
     return { broken: true }
   }
 
   componentDidCatch() {
+    // After a failed retry the next thing to press takes the focus back, unless the
+    // visitor has gone elsewhere in the meantime. Never the first time: that page
+    // was only just opened, or reloaded.
+    const action = this.action.current
+    if (this.state.failures > 0 && document.activeElement?.contains(action)) action?.focus()
     this.setState(s => ({ failures: s.failures + 1 }))
     this.props.onFail()
   }
@@ -76,7 +84,7 @@ export class FieldGate extends Component<FieldGateProps, { broken: boolean; fail
             <h1 className="film-display text-[min(clamp(3rem,11vw,10rem),17svh)] uppercase">
               The field<br />did not load.
             </h1>
-            <p className="mt-[min(1.5rem,4svh)] max-w-[34rem] text-[1.05rem] leading-relaxed text-paper/85">
+            <p id="field-fault" className="mt-[min(1.5rem,4svh)] max-w-[34rem] text-[1.05rem] leading-relaxed text-paper/85">
               {reload
                 ? 'It failed again. Reloading the page may clear it. Your bag will still be here.'
                 : 'Check your connection and try again. The rest of the shop still works.'}
@@ -84,9 +92,15 @@ export class FieldGate extends Component<FieldGateProps, { broken: boolean; fail
           </div>
           <div className="flex flex-wrap gap-3">
             <button
+              ref={this.action}
               type="button"
+              aria-describedby="field-fault"
               className="btn-on-dark"
-              onClick={() => (reload ? window.location.reload() : this.setState({ broken: false }))}
+              onClick={() => {
+                if (reload) return window.location.reload()
+                this.props.onRetry()
+                this.setState({ broken: false })
+              }}
             >
               {reload ? 'Reload the page' : 'Try again'}
             </button>
