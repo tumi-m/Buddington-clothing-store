@@ -36,14 +36,14 @@ const FRAGMENT = /* glsl */ `
         vec3 air = mix(uHaze, clearSky(normalize(vec3(d.x, 0.03, d.z))) * vec3(0.84, 0.97, 1.13), 0.62) * uSkyPower;
         vec4 m = landStrip(uFarA, uFarL, uv, 0.55 + uFog * 62.0, air);
         // The tablecloth: south-easter cloud pouring over the flat summit.
-        float cloth = smoothstep(0.50, 0.64, uCloud) * smoothstep(1.0, 0.80, uCloud);
+        float cloth = smoothstep(0.50, 0.64, uCloud) * (1.0 - smoothstep(0.80, 1.0, uCloud));
         if (cloth > 0.01) {
           float above = 0.0;
           for (int i = 1; i <= 4; i++) above += texture2D(uFarA, uv - vec2(0.0, float(i) * 0.011)).a;
           vec2 q = vec2(uv.x * 210.0 - uDrift * 26.0, uv.y * 62.0);
           float n = fbm(q) * 0.6 + fbm(q * 2.7 + uDrift * 14.0) * 0.4;
           float high = smoothstep(0.40, 0.47, uv.y);
-          float band = above * 0.25 * high * smoothstep(0.60, 0.50, uv.y);
+          float band = above * 0.25 * high * (1.0 - smoothstep(0.50, 0.60, uv.y));
           m = vec4(m.rgb, m.a);
           float w = smoothstep(0.30, 0.66, n * 0.75 + band * 0.55 - 0.12) * band * cloth;
           c = mix(c, m.rgb, m.a);
@@ -52,11 +52,11 @@ const FRAGMENT = /* glsl */ `
           c = mix(c, m.rgb, m.a);
         }
       }
-      if (d.y < 0.0) c = mix(c, uHaze * uSkyPower, smoothstep(0.0, -0.03, d.y));
+      if (d.y < 0.0) c = mix(c, uHaze * uSkyPower, (1.0 - smoothstep(-0.03, 0.0, d.y)));
     #else
       // Below the horizon the garment sees pasture, not sky.
       vec3 floor_ = mix(vec3(0.075, 0.095, 0.045), vec3(0.55, 0.58, 0.62), uSnow) * (uSun * uSunPower * 0.16 * (1.0 - 0.85 * uCloud * uCloud) + uZenith * uSkyPower * 1.4);
-      c = mix(min(c, vec3(6.0)), floor_, smoothstep(0.02, -0.06, d.y));
+      c = mix(min(c, vec3(6.0)), floor_, (1.0 - smoothstep(-0.06, 0.02, d.y)));
     #endif
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>

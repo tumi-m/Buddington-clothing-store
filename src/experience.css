@@ -83,6 +83,13 @@
 .xp-piece:hover { background: #fff; }
 .xp-piece:hover img { opacity: 1; }
 .xp-piece[aria-selected='true'] { background: #fff; box-shadow: inset 0 -4px 0 #3a56e0; }
+/* Held at gale: ticked off. */
+.xp-piece[data-held]::after {
+  content: ''; position: absolute; top: 0.7rem; right: 0.7rem; width: 0.42rem; height: 0.8rem;
+  border: solid #3a56e0; border-width: 0 2.5px 2.5px 0; transform: rotate(42deg);
+  animation: xp-tick 320ms ease-out;
+}
+@keyframes xp-tick { from { opacity: 0; transform: rotate(42deg) scale(2.2); } }
 .xp-piece[aria-selected='true'] img { opacity: 1; transform: scale(1.06); }
 
 .xp-controls { display: grid; grid-template-rows: auto 1fr auto; padding: 0; }

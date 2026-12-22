@@ -163,8 +163,10 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
         uniform vec3 uTone[8]; uniform vec3 uLining, uHaze, uSun; uniform float uBead, uNap, uHeather, uWet, uSnow, uSkyPower, uSunPower;
         uniform sampler2D uDazzle, uLabel;
-        // Thinner than a pixel, a stitch is a tone, not a dot.
-        float lineAt(float d, float at, float w) { float a = fwidth(d) + 1e-6; return smoothstep(w + a, w - a, abs(d - at)) * min(1., 1.4 * w / a); }`)
+        // Thinner than a pixel, a stitch is a tone, not a dot. \`a\` is the size of
+        // a pixel on the cloth: the distance to a seam folds back on itself at
+        // the seam, so its own derivative vanishes exactly where it is needed.
+        float lineAt(float d, float at, float w, float a) { return (1. - smoothstep(max(0., w - a), w + a, abs(d - at))) * min(1., 1.1 * w / a); }`)
       .replace('#include <lights_physical_pars_fragment>', NAP)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncut(vRest);')
       .replace('#include <color_fragment>', `
@@ -172,6 +174,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         bool inside = !gl_FrontFacing && kind == 0;
         float occ = inside ? vData.y : vData.x;
         float seam = vData.z * .064, hem = vData.w * .064;
+        float px = .75 * max(length(dFdx(vRest)), length(dFdy(vRest))) + 1e-5;
         vec3 tone = uTone[kind];
         float yarn = texture2D(normalMap, vNormalMapUv).a - .5;
         ${sample.dazzle ? 'if (kind != 4 && kind != 6 && kind != 7) tone *= texture2D(uDazzle, vCloth * .92).rgb;' : ''}
@@ -182,19 +185,20 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         float brushed = cutNoise(vRest * vec3(21., 13., 21.)) * .6 + cutNoise(vRest * vec3(74., 46., 74.)) * .4 - .5;
         if (!inside && kind != 7) tone *= 1. + brushed * .34 * uNap;
         // A seam is a valley with a pressed ridge either side of it.
-        float valley = kind == 0 ? lineAt(seam, 0., .0011) : 0.;
-        float ridge = kind == 0 ? smoothstep(.0075, .002, seam) * (1. - valley) : 0.;
-        float stitched = kind == 0 && !inside ? lineAt(hem, .021, .0006) : 0.;
+        float valley = kind == 0 ? lineAt(seam, 0., .0011, px) : 0.;
+        float ridge = kind == 0 ? (1. - smoothstep(.002, .0075, seam)) * (1. - valley) : 0.;
+        float stitched = kind == 0 && !inside ? lineAt(hem, .021, .0006, px) : 0.;
         tone *= 1. - .62 * valley - .30 * stitched; tone *= 1. + .10 * ridge;
         float soak = uWet * (inside ? .15 : smoothstep(-.35, .55, vUp + .55 * cutNoise(vRest * 7.)));
         tone *= mix(1., .46, soak);
         // Rain runs off waxed cloth and stands on it in beads.
         float bead = uWet * uBead * (inside ? 0. : smoothstep(.80, .88, cutNoise(vRest * vec3(290., 230., 290.))) * smoothstep(.42, .75, cutNoise(vRest * 23.) + .4 * vUp));
         tone *= 1. + .55 * bead;
-        // Snow has an edge: it lies where the cloth is flat enough, or it does not.
+        // Snow lies where the cloth is flat enough, and thins to single flakes
+        // where it is not.
         float grain = .62 * cutNoise(vRest * 19.) + .38 * cutNoise(vRest * 61.);
-        float lie = inside ? 0. : smoothstep(.50, .60, uSnow * (vUp * .92 + .10 + .34 * grain));
-        lie *= .80 + .20 * grain;
+        float flake = .5 * cutNoise(vRest * 170.) + .5 * cutNoise(vRest * 390.);
+        float lie = inside ? 0. : smoothstep(0., .16, uSnow * (vUp * .95 + .04 + .26 * grain) - .30 - .42 * flake);
         tone = mix(tone, vec3(.84, .88, .93), lie);
         diffuseColor.rgb = tone;`)
       .replace('#include <roughnessmap_fragment>', `

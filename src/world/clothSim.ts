@@ -93,7 +93,7 @@ export class ClothSim {
       const [i, j, k] = [this.tris[t] * 3, this.tris[t + 1] * 3, this.tris[t + 2] * 3]
       const x = Math.abs(this.rest[i] + this.rest[j] + this.rest[k]) / 3
       const y = (this.rest[i + 1] + this.rest[j + 1] + this.rest[k + 1]) / 3
-      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.7 : 1
+      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.4 : 1
     }
     this.bones = new Float32Array(n * 8)
 
@@ -347,7 +347,7 @@ export class ClothSim {
       // Past a hand and a half of travel the rest of the garment is being lifted
       // too, and says so. A sleeve has less to give: there is an arm in it.
       const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16 + 0.08 * this.arm[i]) * (26 + 40 * this.arm[i])
-      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + 0.0 * this.arm[i] + far)) + hold[i] * 0.4
+      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + 0.6 * this.arm[i] + far)) + hold[i] * 0.4
       p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
     }
   }

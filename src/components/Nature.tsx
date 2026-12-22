@@ -102,7 +102,7 @@ function Ground() {
           float patch_ = n2(vAt.xz * .23) * .6 + n2(vAt.xz * .9 + 5.) * .4;
           vec3 g = mix(texture2D(map, vMapUv).rgb, texture2D(map, turned).rgb, smoothstep(.35, .65, patch_));
           g = mix(g, g * vec3(1.30, 1.12, .72), smoothstep(.45, .8, n2(vAt.xz * .11 + 9.)) * .55);
-          float mud = smoothstep(.10, -.28, vAt.y);
+          float mud = (1.0 - smoothstep(-.28, .10, vAt.y));
           g = mix(g, vec3(.085, .066, .046) * (.7 + .6 * n2(vAt.xz * 5.)), mud * .92);
           float damp_ = max(uWet, mud);
           g *= mix(1., .58, damp_);
@@ -123,7 +123,7 @@ function Ground() {
               float l = length(c), w = l - tt * .42;
               rip += normalize(c + 1e-4) * sin(w * 40.) * exp(-w * w * 300.) * (1. - tt) * .34;
             }
-            float close = smoothstep(9., 3., length(vAt - cameraPosition));
+            float close = (1.0 - smoothstep(3., 9., length(vAt - cameraPosition)));
             normal = normalize(mix(normal, normalize((viewMatrix * vec4(rip.x * close, 1., rip.y * close, 0.)).xyz), pool));
           }`)
         .replace('#include <roughnessmap_fragment>', `
@@ -209,7 +209,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           ht *= mix(.26, 1., smoothstep(.55, 1.12, worn));
           ht *= mix(1., .42, exp(-pow(length((base - uBlow.xy) / .75), 4.)));
           float edge = max(abs(base.x), abs(base.y)) / ${(span / 2).toFixed(1)};
-          ht *= ${coarse ? 'smoothstep(1., .8, edge) * smoothstep(5.4, 7.2, length(base))' : 'smoothstep(1., .72, edge)'};
+          ht *= ${coarse ? '(1.0 - smoothstep(.8, 1., edge)) * smoothstep(5.4, 7.2, length(base))' : '(1.0 - smoothstep(.72, 1., edge))'};
           ht *= smoothstep(-.31, -.13, y0) * (1. - .55 * uSnow);
           float wind = windAt(base);
           float flick = sin(uTime * (5. + 4. * r3) + r4 * 6.28 + base.x * 3.) * .10 * wind;

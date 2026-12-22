@@ -9,10 +9,12 @@ import type { Garment } from '../data/garments'
 interface GarmentStripProps {
   garments: Garment[]
   selectedId: string
+  /** Pieces that have stood six seconds at gale. They carry a tick. */
+  held: string[]
   onSelect: (id: string) => void
 }
 
-export function GarmentStrip({ garments, selectedId, onSelect }: GarmentStripProps) {
+export function GarmentStrip({ garments, selectedId, held, onSelect }: GarmentStripProps) {
   const rail = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -46,7 +48,8 @@ export function GarmentStrip({ garments, selectedId, onSelect }: GarmentStripPro
             role="option"
             data-id={g.id}
             aria-selected={on}
-            aria-label={g.name}
+            aria-label={held.includes(g.id) ? `${g.name}, held at gale` : g.name}
+            data-held={held.includes(g.id) || undefined}
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(g.id)}
             className="xp-piece ring-in"

@@ -42,43 +42,52 @@ const WEATHERS: readonly { id: Weather; word: string }[] = [
   { id: 'hail', word: 'Hail' },
 ]
 
-// ── Gale trial: hold the machine above the mark to earn the stamp ────────────
+// ── Gale trial: hold each piece above the mark, and the rail remembers it ────
 const GALE = 0.9
 const HOLD_S = 6
-const STORMPROOF_KEY = 'buddington-stormproof'
+const HELD_KEY = 'buddington-held'
 
-/** Only counts while the visitor is driving. The scripted flight also reaches
- *  gale force, and must not award itself. */
-function useGaleTrial(wind: number, armed: boolean) {
-  const [earned, setEarned] = useState(() => {
-    try { return localStorage.getItem(STORMPROOF_KEY) === '1' } catch { return false }
-  })
-  const [held, setHeld] = useState(0)
+function readHeld(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(HELD_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+  } catch { return [] }
+}
+
+/** One trial per piece. Only counts while the visitor is driving: the scripted
+ *  flight also reaches gale force, and must not award itself. */
+function useGaleTrial(id: string, wind: number, armed: boolean) {
+  const [held, setHeld] = useState(readHeld)
+  const [left, setLeft] = useState(HOLD_S)
+  const earned = held.includes(id)
   const atGale = armed && wind >= GALE
 
   useEffect(() => {
-    if (earned || !atGale) {
-      setHeld(0)
-      return
-    }
+    setLeft(HOLD_S)
+    if (earned || !atGale) return
     const started = performance.now()
-    const id = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       const s = (performance.now() - started) / 1000
-      setHeld(Math.min(HOLD_S, s))
+      setLeft(Math.max(0, HOLD_S - s))
       if (s < HOLD_S) return
-      window.clearInterval(id)
-      setEarned(true)
-      try { localStorage.setItem(STORMPROOF_KEY, '1') } catch { /* private mode */ }
+      window.clearInterval(timer)
+      setHeld(was => {
+        const now = was.includes(id) ? was : [...was, id]
+        try { localStorage.setItem(HELD_KEY, JSON.stringify(now)) } catch { /* private mode */ }
+        return now
+      })
     }, 100)
-    return () => window.clearInterval(id)
-  }, [earned, atGale])
+    return () => window.clearInterval(timer)
+  }, [id, earned, atGale])
 
-  return { earned, held, atGale }
+  return { held, earned, left, atGale }
 }
 
 export function UI(p: UIProps) {
   const { addItem } = useCart()
-  const trial = useGaleTrial(p.windStrength, !p.flightActive)
+  const trial = useGaleTrial(p.selectedGarment, p.windStrength, !p.flightActive)
+  const heldCount = p.garments.filter(g => trial.held.includes(g.id)).length
+  const tally = heldCount === p.garments.length ? `All ${heldCount}.` : `${heldCount} of ${p.garments.length}.`
   const name = useRef<HTMLHeadingElement>(null)
   const speed = useRef<HTMLSpanElement>(null)
   const lastWind = useRef(0.55)
@@ -142,7 +151,7 @@ export function UI(p: UIProps) {
         <button type="button" className="xp-step ring-in" aria-label="Previous piece" onClick={() => step(-1)}>
           <Arrow back />
         </button>
-        <GarmentStrip garments={p.garments} selectedId={piece.id} onSelect={p.onGarmentChange} />
+        <GarmentStrip garments={p.garments} selectedId={piece.id} held={trial.held} onSelect={p.onGarmentChange} />
         <button type="button" className="xp-step ring-in" aria-label="Next piece" onClick={() => step(1)}>
           <Arrow />
         </button>
@@ -212,15 +221,18 @@ export function UI(p: UIProps) {
           </div>
 
           <div className="xp-foot">
-            <p className="xp-trial" role="status">
+            <p className="xp-trial">
               {trial.earned ? (
-                <b>Stormproof. Six seconds at gale, held.</b>
+                <><b>Held at gale for six seconds.</b> {tally}</>
               ) : trial.atGale ? (
-                <>Hold it there. <b className="tabular-nums">{Math.max(0, HOLD_S - trial.held).toFixed(1)} s</b></>
+                <>Hold it there. <b className="tabular-nums">{trial.left.toFixed(1)} s</b></>
               ) : (
-                'Gale trial: hold the machine past the mark for six seconds.'
+                heldCount > 0 ? `Gale trial: hold each piece past the mark. ${tally}` : 'Gale trial: hold the machine past the mark for six seconds.'
               )}
             </p>
+            <span className="sr-only" role="status">
+              {trial.earned ? `Held at gale. ${tally}` : trial.atGale ? 'At gale. Hold it there for six seconds.' : ''}
+            </span>
             <button type="button" onClick={() => p.onQualityChange(p.quality === 'high' ? 'low' : 'high')}>
               Detail <b>{p.quality === 'high' ? 'full' : 'light'}</b>
             </button>

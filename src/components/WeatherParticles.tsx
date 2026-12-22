@@ -71,7 +71,7 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
         vA = uAmount * mix(.16, .62, aSeed.x * aSeed.x) * (.0011 / w * .7 + .3) * smoothstep(.35, 1.1, d) * (1. - smoothstep(4.6, 7.4, d)) * step(-.05, at.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`, `${LIT} void main() {
-        float a = vA * (1. - vQ.x * vQ.x) * smoothstep(0., .25, vQ.y) * smoothstep(1., .55, vQ.y);
+        float a = vA * (1. - vQ.x * vQ.x) * smoothstep(0., .25, vQ.y) * (1.0 - smoothstep(.55, 1., vQ.y));
         gl_FragColor = vec4(mix(uHaze, vec3(1.), .55) * uSkyPower * 1.5 + uSun * uSunPower * .05, a);${OUT}}`, [8, 5.5, 8]))
 
     const splash = new THREE.Mesh(streaks(Math.round(1500 * share), 9), field(/* glsl */ `
@@ -88,7 +88,7 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
         vQ = position.xy; vA = uAmount * (1. - life) * .5;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`, `${LIT} void main() {
-        float crown = smoothstep(.22, .0, abs(vQ.y - .25 - .55 * vQ.x * vQ.x)) ;
+        float crown = (1.0 - smoothstep(.0, .22, abs(vQ.y - .25 - .55 * vQ.x * vQ.x))) ;
         gl_FragColor = vec4(uHaze * uSkyPower * 1.5, vA * crown);${OUT}}`, [9, 1, 9]))
 
     const snow = new THREE.Mesh(streaks(Math.round(6500 * share), 17), field(/* glsl */ `
@@ -110,7 +110,7 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
         vA = uAmount * min(1., pow(size / r, 1.35) * 1.2) * smoothstep(.25, .7, d) * (1. - smoothstep(4.6, 7.4, d)) * step(0., at.y);
         gl_Position = projectionMatrix * v;
       }`, `${LIT} void main() {
-        float a = smoothstep(1., .25, length(vQ));
+        float a = (1.0 - smoothstep(.25, 1., length(vQ)));
         gl_FragColor = vec4(mix(uHaze, vec3(1.), .7) * uSkyPower * 1.15 + uSun * uSunPower * .08, a * vA);${OUT}}`, [8, 5.5, 8]))
 
     // Hail bounces, so its whole flight is written out: fall, strike, two hops.
@@ -148,8 +148,8 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
         vA = uAmount * (falling ? smoothstep(.8, 2.9, d) * .40 : smoothstep(.3, .9, d) * .95);
         gl_Position = projectionMatrix * v;
       }`, `${LIT} void main() {
-        float l = length(vQ); float a = smoothstep(1., .55, l);
-        gl_FragColor = vec4(mix(uHaze, vec3(1.), .75) * uSkyPower * (1.1 + .5 * smoothstep(.6, 0., length(vQ - vec2(-.3, .35)))), a * vA);${OUT}}`, [11, 7, 11]))
+        float l = length(vQ); float a = (1.0 - smoothstep(.55, 1., l));
+        gl_FragColor = vec4(mix(uHaze, vec3(1.), .75) * uSkyPower * (1.1 + .5 * (1.0 - smoothstep(0., .6, length(vQ - vec2(-.3, .35))))), a * vA);${OUT}}`, [11, 7, 11]))
     for (const m of [rain, splash, snow, hail]) { m.frustumCulled = false; m.renderOrder = 5 }
     return { rain, splash, snow, hail }
   }, [share])

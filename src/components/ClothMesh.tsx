@@ -62,6 +62,8 @@ export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps)
   const root = useRef<THREE.Group>(null)
   const worn = useRef<Worn[]>([])
   const [failed, setFailed] = useState(false)
+  // Under reduced motion one piece simply takes the place of the last.
+  const [cutTo] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const ready = useRef(onReady)
   const error = useRef(onError)
   ready.current = onReady
@@ -98,7 +100,8 @@ export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps)
   useFrame((_, dt) => {
     const step = Math.min(dt, 0.05)
     for (const w of [...worn.current]) {
-      w.t += step * clock.steps
+      // The change keeps to the clock even where the frames do not.
+      w.t += cutTo ? CHANGE_S : Math.min(dt, 0.25) * clock.steps
       const k = Math.min(1, w.t / CHANGE_S)
       w.mat.cut.value = k >= 1 && !w.leaving ? 0 : Math.max(0.002, k)
       if (w.leaving && k >= 1) {

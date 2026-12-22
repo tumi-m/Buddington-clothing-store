@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { live } from '../world/mood'
 import { groundAt } from '../world/terrain'
 
-const AT = new THREE.Vector3(1.9, 1.56, 0.34)
+const AT = new THREE.Vector3(1.8, 1.54, 0.34)
 const AIM = new THREE.Vector3(0, 1.08, 0)
 const WARM = '#ffdcb4'
 

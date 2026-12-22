@@ -50,7 +50,7 @@ function weathered(m: THREE.Material, waterline: boolean): THREE.Material {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorld; varying float vUp; uniform float uWet, uSnow;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float wet = max(uWet, ${waterline ? `smoothstep(.75, .05, vWorld.y - ${WATER.toFixed(2)})` : '0.'});
+        float wet = max(uWet, ${waterline ? `(1.0 - smoothstep(.05, .75, vWorld.y - ${WATER.toFixed(2)}))` : '0.'});
         roughnessFactor = mix(roughnessFactor, .22, wet * .8);
         diffuseColor.rgb *= mix(1., .62, wet);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), uSnow * smoothstep(.55, .9, vUp) * .5 * (1. - wet));`)

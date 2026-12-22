@@ -56,7 +56,7 @@ export const SKY_GLSL = /* glsl */ `
       float r = hash21(id);
       vec2 o = fract(g) - vec2(hash21(id + 7.1), hash21(id + 3.7)) * 0.6 - 0.2;
       float tw = 0.75 + 0.25 * sin(drift * 60.0 + r * 40.0);
-      c += uStars * smoothstep(0.90, 1.0, r) * smoothstep(0.075, 0.0, length(o)) * tw * vec3(0.85, 0.92, 1.0) * (0.25 + 1.4 * fract(r * 57.0)) * smoothstep(0.02, 0.25, d.y);
+      c += uStars * smoothstep(0.90, 1.0, r) * (1.0 - smoothstep(0.0, 0.075, length(o))) * tw * vec3(0.85, 0.92, 1.0) * (0.25 + 1.4 * fract(r * 57.0)) * smoothstep(0.02, 0.25, d.y);
     }
     if (d.y > 0.004) {
       vec2 p = d.xz / (d.y + 0.15) * 0.92;
@@ -114,7 +114,7 @@ export const LAND_GLSL = /* glsl */ `
     c = mix(c, vec3(0.86, 0.90, 0.95) * dot(amb, vec3(0.4)) * 2.2 * l.g, uSnow * 0.55 * smoothstep(0.15, 0.7, l.g));
     float f = 1.0 - exp(-l.b * haze);
     c = mix(c, air, clamp(f, 0.0, 1.0));
-    float ends = smoothstep(0.0, 0.05, uv.x) * smoothstep(1.0, 0.95, uv.x);
+    float ends = smoothstep(0.0, 0.05, uv.x) * (1.0 - smoothstep(0.95, 1.0, uv.x));
     return vec4(c, a.a * ends);
   }
 `
