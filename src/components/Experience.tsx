@@ -173,7 +173,7 @@ export default function Experience({ garment, onGarmentChange, onNavigate, onExi
           </>
         ) : (
           <div className="xp-still">
-            <img src={piece.image} alt={`${piece.name}, digital sample`} width={1200} height={1500} />
+            <img src={piece.image} alt={`${piece.name}, digital sample`} width={1440} height={1800} />
           </div>
         )}
       </main>

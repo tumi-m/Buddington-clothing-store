@@ -427,7 +427,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           {PRODUCTS.map(p => (
             <li key={p.id} className="gauge-host lineup-piece">
               <button onClick={() => onOpenProduct(p.id)} aria-label={`${p.name}, ${p.colorway}, ${formatPrice(p)}`} className="ring-in">
-                <img src={p.renders.front} alt="" loading="lazy" decoding="async" width={1200} height={1500} />
+                <img src={p.renders.front} alt="" loading="lazy" decoding="async" width={1440} height={1800} />
                 <span className="lineup-cap">
                   <span className="gauge">{p.name}</span>
                   <span className="tabular-nums">{formatPrice(p)}</span>
