@@ -18,9 +18,8 @@ import { useAppleMusicSession, type AppleSession } from './useAppleMusicSession'
 import { useSpotifySession, type SpotifySession } from './useSpotifySession'
 
 /**
- * editorial — bottom-right: the editorial screens set text and CTAs flush left.
- * immersive — bottom-left, lifted over the 3D view's carousel; that view keeps
- *             its own controls on the right.
+ * editorial: a cell in the top bar where there is room, a footer row on phones.
+ * immersive: the top-left corner of the field, clear of its instrument strip.
  */
 export type DockPlacement = 'editorial' | 'immersive'
 type Active = MusicProvider | 'embed' | null

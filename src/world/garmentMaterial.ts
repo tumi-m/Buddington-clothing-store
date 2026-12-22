@@ -13,17 +13,21 @@ const FOLLOW = /* glsl */ `
   attribute vec4 aBone, aWeight, aData, aKind;
   uniform highp sampler2D uBones;
   varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
+  /** 1 where cloth that lay under another layer no longer does. */
+  varying float vBare;
   vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
   void follow(inout vec3 p, inout vec3 n) {
     vec3 op = vec3(0.0), on = vec3(0.0);
+    float bare = 0.0;
     for (int i = 0; i < 4; i++) {
       int b = int(aBone[i] + 0.5);
       vec4 q = texelFetch(uBones, ivec2(0, b), 0);
-      vec3 t = texelFetch(uBones, ivec2(1, b), 0).xyz;
-      op += aWeight[i] * (turn(q, p) + t);
+      vec4 t = texelFetch(uBones, ivec2(1, b), 0);
+      bare += aWeight[i] * t.w;
+      op += aWeight[i] * (turn(q, p) + t.xyz);
       on += aWeight[i] * turn(q, n);
     }
-    p = op; n = normalize(on);
+    p = op; n = normalize(on); vBare = bare;
   }
 `
 
@@ -160,7 +164,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         ${CUT}
-        varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
+        varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp, vBare; varying vec2 vCloth;
         uniform vec3 uTone[8]; uniform vec3 uLining, uHaze, uSun; uniform float uBead, uNap, uHeather, uWet, uSnow, uSkyPower, uSunPower;
         uniform sampler2D uDazzle, uLabel;
         // Thinner than a pixel, a stitch is a tone, not a dot. \`a\` is the size of
@@ -173,6 +177,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         int kind = int(vKind + .5);
         bool inside = !gl_FrontFacing && kind == 0;
         float occ = inside ? vData.y : vData.x;
+        occ = mix(occ, max(occ, .82), smoothstep(.15, .7, vBare));
         float seam = vData.z * .064, hem = vData.w * .064;
         float px = .75 * max(length(dFdx(vRest)), length(dFdy(vRest))) + 1e-5;
         vec3 tone = uTone[kind];
@@ -218,7 +223,12 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         reflectedLight.indirectDiffuse *= open;
         reflectedLight.indirectSpecular *= open;
         reflectedLight.directDiffuse *= mix(1., open, .35);
+        // Balanced for the cloth, not the evening: under a warm sun navy stays navy.
+        vec3 balance = mix(vec3(1.), dot(uSun, vec3(.30, .59, .11)) / max(uSun, vec3(.05)), .55 * step(uSun.b, uSun.r));
+        reflectedLight.directDiffuse *= balance;
+        reflectedLight.directSpecular *= balance;
         #ifdef USE_SHEEN
+          sheenSpecularDirect *= balance;
           sheenSpecularIndirect *= open;
         #endif`)
   }

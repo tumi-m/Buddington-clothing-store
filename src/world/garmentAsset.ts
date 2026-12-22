@@ -34,6 +34,27 @@ async function bytes(url: string): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer()
 }
 
+/** Panels are cut mirrored, so their cage triangles face either way. The wind has
+ *  to know the outside from the inside, and the detailed mesh does. */
+function faceOutward(cage: Float32Array, tris: Uint16Array, g: THREE.BufferGeometry) {
+  const normal = g.getAttribute('normal'), bone = g.getAttribute('aBone'), kind = g.getAttribute('aKind')
+  const out = new Float32Array(cage.length)
+  for (let i = 0; i < normal.count; i++) {
+    if (kind.getX(i) !== 0) continue
+    const b = bone.getX(i) * 3
+    out[b] += normal.getX(i); out[b + 1] += normal.getY(i); out[b + 2] += normal.getZ(i)
+  }
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3
+    const ux = cage[b] - cage[a], uy = cage[b + 1] - cage[a + 1], uz = cage[b + 2] - cage[a + 2]
+    const wx = cage[c] - cage[a], wy = cage[c + 1] - cage[a + 1], wz = cage[c + 2] - cage[a + 2]
+    const agree = (uy * wz - uz * wy) * (out[a] + out[b] + out[c])
+      + (uz * wx - ux * wz) * (out[a + 1] + out[b + 1] + out[c + 1])
+      + (ux * wy - uy * wx) * (out[a + 2] + out[b + 2] + out[c + 2])
+    if (agree < 0) { const j = tris[t + 1]; tris[t + 1] = tris[t + 2]; tris[t + 2] = j }
+  }
+}
+
 function parse(buf: ArrayBuffer): GarmentAsset {
   const view = new DataView(buf)
   if (view.getUint32(0) !== 0x42554444) throw new Error('Not a garment file')
@@ -66,10 +87,13 @@ function parse(buf: ArrayBuffer): GarmentAsset {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.2)
 
   const hold = Float32Array.from(u8('hold'), v => v / 255)
+  const cage = new Float32Array(buf.slice(base + at('cage')[0], base + at('cage')[0] + at('cage')[1] * 12))
+  const cageTris = u16('cageTris').slice()
+  faceOutward(cage, cageTris, g)
   return {
     geometry: g,
-    cage: new Float32Array(buf.slice(base + at('cage')[0], base + at('cage')[0] + at('cage')[1] * 12)),
-    cageTris: u16('cageTris'),
+    cage,
+    cageTris,
     pairs: u16('pairs'),
     hold,
     low: new THREE.Vector3(...head.lo),

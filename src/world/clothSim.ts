@@ -41,6 +41,7 @@ export interface ClothSpec {
 const SUBSTEPS = 5
 const GRAVITY = 9.81
 const NEAR = 3 // capsules considered per point
+const TUCK = 0.018 // metres that covered cloth is drawn in
 
 export class ClothSim {
   readonly n: number
@@ -65,6 +66,12 @@ export class ClothSim {
   private readonly pairLen: Float32Array
   private readonly capIndex: Uint8Array
   private readonly capRadius: Float32Array
+  /** Cloth lying on cloth: point, then the three corners it lies over or under. */
+  private readonly layers: Uint16Array
+  /** Its place in that triangle, and how far off it, signed: the side it keeps. */
+  private readonly layerAt: Float32Array
+  /** 1 where the point is the one underneath. */
+  private readonly under: Uint8Array
   /** On a sleeve: the length of arm inside it, and which side of it this is. */
   private readonly armCap: Int8Array
   private readonly armSide: Float32Array
@@ -173,7 +180,14 @@ export class ClothSim {
       near[this.links[i * 2]].add(this.links[i * 2 + 1])
       near[this.links[i * 2 + 1]].add(this.links[i * 2])
     }
+    const lying = this.findLayers(near)
+    this.layers = Uint16Array.from(lying.flatMap(l => l.corners))
+    this.layerAt = Float32Array.from(lying.flatMap(l => l.at))
     const normal = this.restNormals()
+    this.under = Uint8Array.from(lying, ({ corners: [i, a, b, c], at }) => {
+      const t = this.against(this.rest, i * 3, a * 3, b * 3, c * 3)
+      return (normal[i * 3] * t[3] + normal[i * 3 + 1] * t[4] + normal[i * 3 + 2] * t[5]) * at[2] < 0 ? 1 : 0
+    })
     this.ringStart = new Uint32Array(n + 1)
     for (let i = 0; i < n; i++) this.ringStart[i + 1] = this.ringStart[i] + near[i].size
     this.ring = new Uint16Array(this.ringStart[n])
@@ -202,6 +216,87 @@ export class ClothSim {
     const qx = r[i * 3] - k[0], qy = r[i * 3 + 1] - k[1], qz = r[i * 3 + 2] - k[2]
     const t = Math.min(1, Math.max(0, (qx * ax + qy * ay + qz * az) / (ax * ax + ay * ay + az * az)))
     return Math.hypot(qx - ax * t, qy - ay * t, qz - az * t) - (k[6] * (1 - t) + k[7] * t)
+  }
+
+  /** Where one front lies over the other, or a lapel over the chest. Found once,
+   *  in the shape the tailor left, where every layer is still on its own side. */
+  private findLayers(near: Set<number>[]): { corners: number[]; at: number[] }[] {
+    const { rest: r, tris, n } = this
+    const found: { corners: number[]; at: number[] }[] = []
+    for (let i = 0; i < n; i++) {
+      // Not the cloth it is part of. No further than that: a button joins two
+      // fronts, and it is beside the button that they must be told apart.
+      const own = new Set([i, ...near[i]])
+      let best = 0.03
+      let hit: { corners: number[]; at: number[] } | null = null
+      for (let t = 0; t < tris.length; t += 3) {
+        if (own.has(tris[t]) || own.has(tris[t + 1]) || own.has(tris[t + 2])) continue
+        const at = this.against(r, i * 3, tris[t] * 3, tris[t + 1] * 3, tris[t + 2] * 3)
+        if (at[0] < -0.02 || at[1] < -0.02 || at[0] + at[1] > 1.02 || Math.abs(at[2]) >= best || Math.abs(at[2]) < 0.0015) continue
+        best = Math.abs(at[2])
+        hit = { corners: [i, tris[t], tris[t + 1], tris[t + 2]], at: [at[0], at[1], at[2]] }
+      }
+      if (hit) found.push(hit)
+    }
+    return found
+  }
+
+  private readonly off6 = new Float32Array(6)
+
+  /** A point against a triangle: two weights, signed height, unit normal. */
+  private against(q: Float32Array, i: number, a: number, b: number, c: number): Float32Array {
+    const ux = q[b] - q[a], uy = q[b + 1] - q[a + 1], uz = q[b + 2] - q[a + 2]
+    const wx = q[c] - q[a], wy = q[c + 1] - q[a + 1], wz = q[c + 2] - q[a + 2]
+    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx
+    const l2 = nx * nx + ny * ny + nz * nz + 1e-18
+    const dx = q[i] - q[a], dy = q[i + 1] - q[a + 1], dz = q[i + 2] - q[a + 2]
+    const o = this.off6
+    o[0] = ((dy * wz - dz * wy) * nx + (dz * wx - dx * wz) * ny + (dx * wy - dy * wx) * nz) / l2
+    o[1] = ((uy * dz - uz * dy) * nx + (uz * dx - ux * dz) * ny + (ux * dy - uy * dx) * nz) / l2
+    const l = Math.sqrt(l2)
+    nx /= l; ny /= l; nz /= l
+    o[2] = dx * nx + dy * ny + dz * nz
+    o[3] = nx; o[4] = ny; o[5] = nz
+    return o
+  }
+
+  /** Each layer stays on its own side of the one it lies against, for as long as
+   *  it lies against it: a front that has blown open is free. */
+  private keepLayers() {
+    const { p, layers, layerAt } = this
+    for (let k = 0, m = 0; k < layers.length; k += 4, m += 3) {
+      const i = layers[k] * 3, a = layers[k + 1] * 3, b = layers[k + 2] * 3, c = layers[k + 3] * 3
+      const at = this.against(p, i, a, b, c)
+      if (at[0] < -1 || at[1] < -1 || at[0] + at[1] > 2) continue
+      const side = layerAt[m + 2] < 0 ? -1 : 1
+      const gap = Math.min(0.012, 0.9 * Math.abs(layerAt[m + 2])) - side * at[2]
+      if (gap <= 0 || gap > 0.09) continue
+      const u = Math.min(1, Math.max(0, at[0])), v = Math.min(1 - u, Math.max(0, at[1])), w = 1 - u - v
+      const s = (side * gap) / (1 + u * u + v * v + w * w)
+      const nx = at[3] * s, ny = at[4] * s, nz = at[5] * s
+      p[i] += nx; p[i + 1] += ny; p[i + 2] += nz
+      p[a] -= nx * w; p[a + 1] -= ny * w; p[a + 2] -= nz * w
+      p[b] -= nx * u; p[b + 1] -= ny * u; p[b + 2] -= nz * u
+      p[c] -= nx * v; p[c + 1] -= ny * v; p[c + 2] -= nz * v
+    }
+  }
+
+  /** What the detailed cloth needs to know of all this. Covered cloth is tucked in
+   *  a little, since the detail is finer than the cage that holds it apart. Cloth
+   *  no longer covered says so, and loses the shadow that was baked into it. */
+  private writeLayers() {
+    const { x, layers, bones, under } = this
+    for (let k = 0, m = 0; k < layers.length; k += 4, m++) {
+      const at = this.against(x, layers[k] * 3, layers[k + 1] * 3, layers[k + 2] * 3, layers[k + 3] * 3)
+      const past = Math.max(0, -at[0], -at[1], at[0] + at[1] - 1)
+      const open = Math.min(1, Math.max(past * 1.6, (Math.abs(at[2]) - 0.022) * 22, 0))
+      const b = layers[k] * 8
+      bones[b + 7] = open
+      if (!under[m]) continue
+      const f = this.readFrame(layers[k], x)
+      const tuck = TUCK * (1 - open)
+      bones[b + 4] -= f[6] * tuck; bones[b + 5] -= f[7] * tuck; bones[b + 6] -= f[8] * tuck
+    }
   }
 
   private restNormals(): Float32Array {
@@ -393,6 +488,7 @@ export class ClothSim {
       p[a] += dx * c; p[a + 1] += dy * c; p[a + 2] += dz * c
       p[b] -= dx * c; p[b + 1] -= dy * c; p[b + 2] -= dz * c
     }
+    this.keepLayers()
     const { x, n, capIndex, capRadius, armCap, armSide } = this
     for (let i = 0; i < n; i++) {
       const k = i * 3
@@ -468,7 +564,8 @@ export class ClothSim {
       bones[k + 4] = x[r] - (m00 * rest[r] + m01 * rest[r + 1] + m02 * rest[r + 2])
       bones[k + 5] = x[r + 1] - (m10 * rest[r] + m11 * rest[r + 1] + m12 * rest[r + 2])
       bones[k + 6] = x[r + 2] - (m20 * rest[r] + m21 * rest[r + 1] + m22 * rest[r + 2])
-      bones[k + 7] = 1
+      bones[k + 7] = 0
     }
+    this.writeLayers()
   }
 }

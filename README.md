@@ -37,9 +37,26 @@ NOTE: AGENTS.md is the de-facto standard many agent harnesses read. If your Clau
 prefers CLAUDE.md, just copy AGENTS.md to CLAUDE.md — same content.
 ```
 
+## The garments and the field
+
+The six pieces and three Ghost pieces are sewn from flat patterns in code, draped once
+in Python, and used twice: as the stills in the shop and as the live cloth in the field.
+
+| Step | File | Output |
+| --- | --- | --- |
+| Cut, sew and drape | `scripts/blender/tailor.py`, `drape.py`, `solver.py`, `finish.py` | one draped sample per piece |
+| Shop images | `scripts/blender/stills.py <piece> <sample.npz> <out dir>` | `public/renders/<piece>-{front,back,side,detail,thumb}.webp` |
+| Browser cloth | `scripts/blender/export.py` | `public/garments/<piece>.bin` |
+| Field, plants, animals, machine | `land.py`, `flora.py`, `fauna.py`, `windmachine.py` | `public/world/` |
+
+The scripts need Blender as a Python module (`bpy`), `numpy`, `scipy`, `numba` and `Pillow`.
+The site itself needs none of them: the outputs are committed. If a still changes size in
+its frame, change that piece's `zoom` in `src/data/products.ts`. The look is set out in
+`specs/LOOKDEV.md`.
+
 ## Sound — Spotify & Apple Music while you shop
 
-A small **SOUND** control sits in a bottom corner of every view. Music started
+A small sound control sits in the top bar (in the footer on phones). Music started
 there keeps playing across the whole store — shop, product pages, GHOST, and
 the 3D experience — because the player lives above the view tree
 (`src/music/`, `src/components/MusicDock.tsx`).

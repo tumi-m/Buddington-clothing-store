@@ -34,7 +34,8 @@ shoot, and the crew has just stepped out of frame.
 
 1. The garment: brightest or darkest shape in frame, sharpest edge, the only
    thing at full contrast. Centre, chest height, about 60% of frame height.
-2. The wind machine: right third, cropped by the frame, explains the motion.
+2. The wind machine: right third and whole, so nobody has to ask what is blowing.
+   On a tall screen it stands behind the garment's shoulder instead.
 3. The mountain: a flat horizontal behind a vertical garment, in haze.
 Everything else (reeds, water, cattle, hippos) is found, not presented.
 
@@ -46,6 +47,8 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
   half, the mountain a third. Nothing in the distance may be as dark as the
   garment's own shadow.
 - Weather is a change of light first and particles second.
+- Night is lit by a lamp you can see. No light without a source.
+- The cloth is part white-balanced under a warm sun: obsidian must not sell as brown.
 - Palette: cold grass, slate water, bone sky, one cobalt accent in the UI only.
 
 ## Material truth
@@ -60,7 +63,8 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
 ## Motion
 
 - Cloth: heavy pieces swing late and settle late; light ones snap at the hem.
-  Pressed flat on the windward side, open on the lee. Never rubbery.
+  Pressed flat on the windward side, open on the lee. Never rubbery. A sleeve has an
+  arm in it, and one front stays over the other until the wind parts them.
 - Gusts arrive as an event: you see them cross the grass, then the garment moves.
 - Camera: one long glide, no reversals, settles rather than stops.
 - UI: 120 to 260 ms, ease-out, transform and opacity. Type width is the site's
@@ -91,4 +95,7 @@ Home has a voice; Collection, Product, Ghost and the bag did not. One system:
 - **Hard grounds.** White, ink, cobalt. Sections change on an edge.
 - **Garments are the pictures.** Every piece is shown as the thing it is named,
   as a rendered digital sample from the same geometry used in the field, with
-  the campaign photograph as the second image. Labelled as digital samples.
+  its own back, side and macro beside it. Campaign photographs stay on Home, where
+  a line says that what they show is not for sale. Labelled as digital samples.
+- **The trial.** Each piece can be held at gale for six seconds. It is ticked on the
+  rail when it has been, and only then.
