@@ -359,8 +359,9 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             <div className="peak-scrim pointer-events-none absolute z-[1]" />
           </div>
           {/* Stops short of the hoodie's wordmark: that is the product, and a
-              band scrim across it would sell a dimmer garment than the photo. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[26%] min-h-[13rem] md:min-h-[17.5rem] bg-gradient-to-t from-dark-bg/90 via-dark-bg/75 via-60% to-transparent" />
+              band scrim across it would sell a dimmer garment than the photo. The
+              last line brings its own, no taller than itself. */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[26%] bg-gradient-to-t from-dark-bg/90 via-dark-bg/60 to-transparent" />
 
           {/* Beside his head on a wide screen, above it on a tall one. Broken by
               hand, so it can never run across his face. */}
@@ -370,7 +371,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           <p
             className="film-display film-resolve absolute inset-x-0 bottom-0 gutter z-[4] pb-14 uppercase text-accent-light md:pb-12"
             // Two lines at every width: below 420px the second is the full measure.
-            style={{ fontSize: 'max(min(7.55vw, 2rem), min(5.4vw, 5.2rem))' }}
+            style={{ fontSize: 'max(min(7.55vw, 2rem), min(5.4vw, 5.2rem, 8.4svh))' }}
           >
             You stopped.<br />So did the street.
           </p>

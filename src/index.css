@@ -348,6 +348,13 @@ h1, h2, h3 {
   transform: translateY(10px);
   transition: opacity 700ms cubic-bezier(0.23, 1, 0.32, 1), transform 700ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+.film-resolve::before {
+  content: '';
+  position: absolute;
+  inset: -1.25rem 0 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(11 13 18 / 0.7), rgb(11 13 18 / 0.6) calc(100% - 2.25rem), transparent);
+}
 [data-still='1'] .film-resolve {
   opacity: 1;
   transform: none;

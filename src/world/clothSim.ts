@@ -124,14 +124,12 @@ export class ClothSim {
     }
     this.cord = new Float32Array(n)
     if (spec.cord) {
-      const ends = [Infinity, Infinity]
+      const part = this.findParts()
+      const ends = [Infinity, Infinity, Infinity]
+      for (let i = 0; i < n; i++) ends[part[i]] = Math.min(ends[part[i]], this.rest[i * 3 + 1])
       for (let i = 0; i < n; i++) {
-        const k = this.arm[i] < 0.5 ? 0 : 1
-        ends[k] = Math.min(ends[k], this.rest[i * 3 + 1])
-      }
-      for (let i = 0; i < n; i++) {
-        const up = this.rest[i * 3 + 1] - ends[this.arm[i] < 0.5 ? 0 : 1]
-        this.cord[i] = CORD * spec.cord * Math.min(1, Math.max(0, (0.1 - up) / 0.06))
+        const up = this.rest[i * 3 + 1] - ends[part[i]]
+        this.cord[i] = CORD * spec.cord * Math.min(1, Math.max(0, (0.12 - up) / 0.05))
       }
     }
     this.loose = new Float32Array(this.tris.length / 3)
@@ -236,6 +234,28 @@ export class ClothSim {
     this.frame0 = new Float32Array(n * 9)
     for (let i = 0; i < n; i++) this.buildFrame(i, [...near[i]], normal)
     this.writeBones()
+  }
+
+  /** 0 the body, 1 and 2 the sleeves, all the way to the cuffs. Those hang lower than
+   *  a short hem does, so height cannot tell them apart: the cloth is followed down. */
+  private findParts(): Uint8Array {
+    const unknown = 3
+    const part = new Uint8Array(this.n).fill(unknown)
+    for (let i = 0; i < this.n; i++) {
+      if (this.rest[i * 3 + 1] > 0.86) part[i] = this.arm[i] < 0.5 ? 0 : this.rest[i * 3] < 0 ? 1 : 2
+    }
+    for (let grew = true; grew;) {
+      grew = false
+      for (let t = 0; t < this.tris.length; t += 3) {
+        const [a, b, c] = [this.tris[t], this.tris[t + 1], this.tris[t + 2]]
+        const known = Math.min(part[a], part[b], part[c])
+        if (known === unknown) continue
+        for (const i of [a, b, c]) if (part[i] === unknown) { part[i] = known; grew = true }
+      }
+    }
+    // A piece with nothing above to follow, such as a loose tab, goes with the body.
+    for (let i = 0; i < this.n; i++) if (part[i] === unknown) part[i] = 0
+    return part
   }
 
   /** Straight runs of three edges. A bend link only sees one crease at a time, and
