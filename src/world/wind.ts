@@ -7,8 +7,8 @@ import * as THREE from 'three'
 
 /** The machine stands on the right, a few steps behind the garment, and blows
  *  left and toward the lens. Both are moved together by `placeMachine`. */
-export const MACHINE = new THREE.Vector3(2.2, 0, -1.5)
-export const WIND_DIR = new THREE.Vector2(-0.826, 0.563)
+export const MACHINE = new THREE.Vector3(2.12, 0, -1.5)
+export const WIND_DIR = new THREE.Vector2(-0.816, 0.578)
 const AXLE = 1.18
 
 export const windUniforms = {
@@ -27,7 +27,7 @@ export function breadth(aspect: number): number {
 
 /** With no room beside the garment the machine stands behind its shoulder, and
  *  comes out along this line as the picture widens. Always aimed at the garment. */
-const SPOT_WIDE = [2.2, -1.5] as const
+const SPOT_WIDE = [2.12, -1.5] as const
 const SPOT_TALL = [1.45, -1.7] as const
 export function onMachineLine(x: number, z: number): number {
   const ax = SPOT_WIDE[0] - SPOT_TALL[0], az = SPOT_WIDE[1] - SPOT_TALL[1]
@@ -99,6 +99,13 @@ export function advanceWind(dt: number, target: number, weather: number) {
   w.x = ambient
   w.y += dt * (1.2 + ambient * 7.5)
   w.z = machine
+}
+
+/** Leaving the field switches the machine off. */
+export function resetWind() {
+  ambient = 0.2
+  machine = 0
+  windUniforms.uWind.value.set(ambient, windUniforms.uWind.value.y, machine)
 }
 
 export function machineSpeed(): number {

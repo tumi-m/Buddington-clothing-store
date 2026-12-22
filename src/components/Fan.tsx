@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { persist } from '../world/persist'
 import { moodUniforms } from '../world/mood'
 import { MACHINE, machineSpeed, WIND_DIR } from '../world/wind'
 
@@ -37,7 +38,7 @@ export function Fan({ room }: { room: number }) {
 
   useEffect(() => {
     let live = true
-    new GLTFLoader().loadAsync('/world/windmachine.glb').then(g => {
+    persist(() => new GLTFLoader().loadAsync('/world/windmachine.glb')).then(g => {
       if (!live) return
       g.scene.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return

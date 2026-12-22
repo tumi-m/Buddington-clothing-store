@@ -27,6 +27,9 @@ interface UIProps {
   showInfo: boolean
   /** Air speed at the garment, m/s. */
   gauge: MutableRefObject<number>
+  /** False where the field cannot be drawn: there is then nothing to control. */
+  drawn: boolean
+  onRedraw?: () => void
   /** While the flight runs, this strip shows the flight log instead. */
   flightActive: boolean
   chapter: number
@@ -157,7 +160,12 @@ export function UI(p: UIProps) {
         </button>
       </div>
 
-      {p.flightActive ? (
+      {!p.drawn ? (
+        <div className="xp-cell xp-log">
+          <p className="xp-undrawn">This browser could not draw the field. Here is the piece on its own.</p>
+          {p.onRedraw && <button type="button" className="xp-skip" onClick={p.onRedraw}>Try again</button>}
+        </div>
+      ) : p.flightActive ? (
         <div className="xp-cell xp-log">
           <div>
             <p className="xp-label">Flight log</p>

@@ -3,12 +3,15 @@
 // animals that belong there. Nothing here is posed for the camera; the garment
 // is standing in somewhere that was already going on without it.
 
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
+import type { ReactNode } from 'react'
 import { Fauna, HERD } from './Fauna'
+import { Guard } from './Guard'
 import { skyDrift } from './SkyDome'
 import { moodUniforms } from '../world/mood'
+import { persist } from '../world/persist'
 import { LAND_GLSL, SKY_GLSL, SKY_UNIFORMS_GLSL } from '../world/sky.glsl'
 import { groundAt, seeded, shoreZ, TERRAIN_GLSL, WATER } from '../world/terrain'
 import { useLand } from '../world/useLand'
@@ -49,21 +52,43 @@ export function Nature({ quality }: NatureProps) {
     <group>
       <Water />
       <NearBank />
-      <Suspense fallback={null}>
+      <Growing>
         <Ground />
         <Grass count={quality === 'high' ? 13500 : 5200} span={quality === 'high' ? 11.5 : 9.5} />
         <Grass count={quality === 'high' ? 21000 : 7500} span={44} coarse />
         <Flora quality={quality} />
-      </Suspense>
+      </Growing>
       <Fauna />
     </group>
+  )
+}
+
+const GROUND = ['/world/ground-albedo.webp', '/world/ground-normal.webp']
+const BLADE = '/world/grass-blade.webp'
+const FLORA = ['/world/flora-albedo.webp', '/world/flora-normal.webp']
+
+/** A picture of the ground that fails to arrive costs the ground, not the
+ *  garment, and only until it can be fetched. The loader remembers failures
+ *  for the life of the page, so it has to be told to forget. */
+function Growing({ children }: { children: ReactNode }) {
+  const [attempt, setAttempt] = useState(0)
+  const timer = useRef(0)
+  const onBreak = useCallback(() => {
+    for (const files of [GROUND, BLADE, FLORA]) useLoader.clear(THREE.TextureLoader, files)
+    timer.current = window.setTimeout(() => setAttempt(a => a + 1), Math.min(30_000, 1500 * 2 ** attempt))
+  }, [attempt])
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return (
+    <Guard key={attempt} fallback={null} onBreak={onBreak}>
+      <Suspense fallback={null}>{children}</Suspense>
+    </Guard>
   )
 }
 
 // ── Ground ──────────────────────────────────────────────────────────────────
 
 function Ground() {
-  const [map, normalMap] = useLoader(THREE.TextureLoader, ['/world/ground-albedo.webp', '/world/ground-normal.webp'])
+  const [map, normalMap] = useLoader(THREE.TextureLoader, GROUND)
   const { geometry, material } = useMemo(() => {
     for (const t of [map, normalMap]) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -140,7 +165,7 @@ function Ground() {
 
 /** Blades wrap round the garment, so a field costs the same as a patch. */
 function Grass({ count, span, coarse = false }: { count: number; span: number; coarse?: boolean }) {
-  const blade = useLoader(THREE.TextureLoader, '/world/grass-blade.webp')
+  const blade = useLoader(THREE.TextureLoader, BLADE)
   const { geometry, material } = useMemo(() => {
     blade.colorSpace = THREE.SRGBColorSpace
     blade.anisotropy = 4
@@ -250,6 +275,9 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35, 1., vT) * (1. - vCover);\nreflectedLight.directDiffuse *= 1. - .82 * vCover;\nreflectedLight.indirectSpecular *= vT * .6 * (1. - vCover);')
     }
+    // Two sowings, two programs: three compares the source of the function
+    // above, which reads the same for both.
+    m.customProgramCacheKey = () => `grass-${coarse}-${span}`
     return { geometry: g, material: m }
   }, [blade, count, span, coarse])
   useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
@@ -262,7 +290,7 @@ function useAtlas(): Cell[] | null {
   const [cells, setCells] = useState<Cell[] | null>(null)
   useEffect(() => {
     let live = true
-    fetch('/world/flora.json').then(r => r.json() as Promise<Cell[]>).then(c => { if (live) setCells(c) }).catch(() => undefined)
+    persist(() => fetch('/world/flora.json').then(r => r.json() as Promise<Cell[]>)).then(c => { if (live) setCells(c) }).catch(() => undefined)
     return () => { live = false }
   }, [])
   return cells
@@ -307,7 +335,7 @@ function plant(cells: Cell[], quality: 'high' | 'low') {
 }
 
 function Flora({ quality }: NatureProps) {
-  const [map, normalMap] = useLoader(THREE.TextureLoader, ['/world/flora-albedo.webp', '/world/flora-normal.webp'])
+  const [map, normalMap] = useLoader(THREE.TextureLoader, FLORA)
   const cells = useAtlas()
   const built = useMemo(() => {
     if (!cells) return null

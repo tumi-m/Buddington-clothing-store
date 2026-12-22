@@ -16,7 +16,7 @@ import { WeatherParticles } from './WeatherParticles'
 import { WorkLamp } from './WorkLamp'
 import { clock } from '../world/clock'
 import { advanceMood, KEY_DIR, live, moodFor, resetMood } from '../world/mood'
-import { advanceWind, airspeed, breadth, placeMachine } from '../world/wind'
+import { advanceWind, airspeed, breadth, placeMachine, resetWind } from '../world/wind'
 import type { DayNight, Weather } from '../types'
 
 export interface SceneProps {
@@ -24,6 +24,8 @@ export interface SceneProps {
   weather: Weather
   dayNight: DayNight
   garment: string
+  /** Raised to ask again for a garment that did not arrive. */
+  attempt: number
   quality: 'high' | 'low'
   flightProgress: MutableRefObject<number>
   flightActive: boolean
@@ -32,7 +34,7 @@ export interface SceneProps {
   /** Air speed at the garment in m/s, written every frame. */
   gauge: MutableRefObject<number>
   onReady: () => void
-  onError: () => void
+  onError: (id: string) => void
 }
 
 export function Scene(p: SceneProps) {
@@ -43,7 +45,7 @@ export function Scene(p: SceneProps) {
 
   useEffect(() => {
     scene.fog = fog
-    return () => { scene.fog = null; resetMood() }
+    return () => { scene.fog = null; resetMood(); resetWind() }
   }, [scene, fog])
 
   // Everything downstream reads this frame's wind and light, so it goes first.
@@ -98,7 +100,7 @@ export function Scene(p: SceneProps) {
       <WorkLamp shadows={p.quality === 'high'} />
       <Nature quality={p.quality} />
       <Fan room={room} />
-      <ClothMesh garment={p.garment} moving={p.moving} onReady={p.onReady} onError={p.onError} />
+      <ClothMesh garment={p.garment} attempt={p.attempt} moving={p.moving} onReady={p.onReady} onError={p.onError} />
       <WeatherParticles quality={p.quality} />
       <FlightRig progress={p.flightProgress} enabled={p.flightActive} />
       {!p.flightActive && (

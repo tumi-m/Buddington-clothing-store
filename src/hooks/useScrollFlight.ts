@@ -40,6 +40,14 @@ export interface ScrollFlight {
 
 const CHAPTER_COUNT = 5
 
+/** Things that scroll or slide for themselves: the strip, an open bag or form,
+ *  the sound panel. The flight must not take their gestures. */
+const OWN_GESTURES = '[data-flight-ignore], [role="dialog"], .sound-panel'
+/** Things that have their own use for Space, the arrows, Home and End. */
+const OWN_KEYS = `${OWN_GESTURES}, button, a, input, textarea, select, [contenteditable="true"]`
+
+const within = (e: Event, selector: string) => e.target instanceof Element && e.target.closest(selector) !== null
+
 export function useScrollFlight(active: boolean): ScrollFlight {
   const progress = useRef(0)
   const target = useRef(0)
@@ -79,7 +87,7 @@ export function useScrollFlight(active: boolean): ScrollFlight {
     const length = () => window.innerHeight * (coarse ? FLIGHT_VH_TOUCH : FLIGHT_VH)
 
     const onWheel = (e: WheelEvent) => {
-      if (finished) return
+      if (finished || within(e, OWN_GESTURES)) return
       e.preventDefault()
       const px =
         e.deltaMode === 1 ? e.deltaY * 16
@@ -96,8 +104,7 @@ export function useScrollFlight(active: boolean): ScrollFlight {
     const onTouchStart = (e: TouchEvent) => {
       // Gestures that start on interactive furniture (garment carousel,
       // controls) belong to those elements, not the flight scrub.
-      const target0 = e.target as Element | null
-      locked = target0?.closest?.('[data-flight-ignore]') ? 'ignore' : null
+      locked = within(e, OWN_GESTURES) ? 'ignore' : null
       touchY = e.touches[0]?.clientY ?? null
       touchX = e.touches[0]?.clientX ?? 0
       touchT = e.timeStamp
@@ -136,7 +143,9 @@ export function useScrollFlight(active: boolean): ScrollFlight {
     }
 
     const onKey = (e: KeyboardEvent) => {
-      if (finished) return
+      if (finished || e.defaultPrevented || within(e, OWN_KEYS)) return
+      // With the bag open, focus may rest on nothing in particular.
+      if (document.querySelector('[aria-hidden="false"] > [role="dialog"], .xp-info')) return
       if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
         e.preventDefault()
         target.current = clamp(target.current + KEY_STEP)

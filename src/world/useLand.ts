@@ -4,6 +4,7 @@
 
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { persist } from './persist'
 
 type LandUniforms = {
   uFarA: { value: THREE.Texture }
@@ -21,7 +22,7 @@ function create(): LandUniforms {
   const u: LandUniforms = {
     uFarA: { value: blank }, uFarL: { value: blank }, uNearA: { value: blank }, uNearL: { value: blank }, uLand: { value: 0 },
   }
-  const load = (file: string, colour: boolean) => new THREE.TextureLoader().loadAsync(`/world/${file}`).then(t => {
+  const load = (file: string, colour: boolean) => persist(() => new THREE.TextureLoader().loadAsync(`/world/${file}`)).then(t => {
     t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
     t.anisotropy = 4
@@ -35,7 +36,10 @@ function create(): LandUniforms {
     u.uNearA.value = c
     u.uNearL.value = d
     u.uLand.value = 1
-  }).catch(() => { /* the haze alone still reads as distance */ })
+  }).catch(() => {
+    // The haze alone still reads as distance. Next visit, ask again.
+    if (shared === u) shared = null
+  })
   return u
 }
 

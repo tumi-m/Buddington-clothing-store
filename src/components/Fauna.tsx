@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { persist } from '../world/persist'
 import { moodUniforms } from '../world/mood'
 import { groundAt, WATER } from '../world/terrain'
 
@@ -32,7 +33,7 @@ function useModel(url: string) {
   const [scene, setScene] = useState<THREE.Group | null>(null)
   useEffect(() => {
     let live = true
-    new GLTFLoader().loadAsync(url).then(g => { if (live) setScene(g.scene) }).catch(() => undefined)
+    persist(() => new GLTFLoader().loadAsync(url)).then(g => { if (live) setScene(g.scene) }).catch(() => undefined)
     return () => { live = false }
   }, [url])
   return scene

@@ -4,6 +4,7 @@
 // at any range without a texture.
 
 import * as THREE from 'three'
+import { persist } from './persist'
 import { weave } from './fabric'
 import type { Weave } from './fabric'
 import { moodUniforms } from './mood'
@@ -60,7 +61,7 @@ const NAP = /* glsl */ `
   uniform float uThin;
   void RE_Direct_Cloth(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 cN, const in PhysicalMaterial m, inout ReflectedLight r) {
     RE_Direct_Physical(L, P, N, V, cN, m, r);
-    float nv = abs(dot(N, V));
+    float nv = min(abs(dot(N, V)), 1.0);
     // An edge that turns inside one pixel is a glint, not a halo: let it go.
     float graze = pow(1.0 - nv, 2.2) * (1.0 - 0.9 * smoothstep(0.05, 0.28, fwidth(nv)));
     float behind = pow(clamp(dot(-V, L.direction) * 0.5 + 0.5, 0.0, 1.0), 2.0);
@@ -88,13 +89,17 @@ export interface GarmentMaterials {
   dispose(): void
 }
 
-let dazzle: THREE.Texture | null = null
-function dazzleTexture(): THREE.Texture {
+let dazzle: Promise<THREE.Texture> | null = null
+/** The Ghost print. Waited for: without it the cloth is black. */
+export function loadPrint(): Promise<THREE.Texture> {
   if (!dazzle) {
-    dazzle = new THREE.TextureLoader().load('/world/dazzle.webp')
-    dazzle.wrapS = dazzle.wrapT = THREE.RepeatWrapping
-    dazzle.colorSpace = THREE.SRGBColorSpace
-    dazzle.anisotropy = 8
+    dazzle = persist(() => new THREE.TextureLoader().loadAsync('/world/dazzle.webp')).then(t => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.colorSpace = THREE.SRGBColorSpace
+      t.anisotropy = 8
+      return t
+    })
+    dazzle.catch(() => { dazzle = null })
   }
   return dazzle
 }
@@ -124,7 +129,7 @@ function labelTexture(): THREE.CanvasTexture {
   return label
 }
 
-export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): GarmentMaterials {
+export function garmentMaterials(sample: Sample, bones: THREE.DataTexture, print: THREE.Texture | null): GarmentMaterials {
   const c = (hex: string) => new THREE.Color(hex)
   const tones = [sample.outer, sample.trim, sample.outer, sample.rib, sample.tape, sample.lining, sample.metal, '#ffffff'].map(c)
   const cut = { value: 0 }
@@ -148,7 +153,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       uTone: { value: tones },
       uLining: { value: c(sample.lining) },
       uHeather: { value: sample.heather },
-      uDazzle: { value: sample.dazzle ? dazzleTexture() : null },
+      uDazzle: { value: print },
       uLabel: { value: labelTexture() },
       uWet: moodUniforms.uWet,
       uSnow: moodUniforms.uSnow,
@@ -219,12 +224,14 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         // returned to the side of the cloth the sun has left.
         vec3 card = normalize((viewMatrix * vec4(.50, .10, .86, 0.)).xyz);
         float facing = .5 + .5 * dot(normal, card);
-        reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * (uHaze * uSkyPower * 4. + uSun * uSunPower * .12) * facing * sqrt(facing);
-        reflectedLight.indirectDiffuse *= open;
+        reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * (uHaze * uSkyPower * 4. + uSun * uSunPower * .12) * facing * sqrt(max(facing, 0.));
+        reflectedLight.indirectDiffuse *= open * mix(.82, 1., smoothstep(.015, .16, dot(diffuseColor.rgb, vec3(.30, .59, .11))));
         reflectedLight.indirectSpecular *= open;
         reflectedLight.directDiffuse *= mix(1., open, .35);
-        // Balanced for the cloth, not the evening: under a warm sun navy stays navy.
-        vec3 balance = mix(vec3(1.), dot(uSun, vec3(.30, .59, .11)) / max(uSun, vec3(.05)), .55 * step(uSun.b, uSun.r));
+        // Balanced for the cloth, not the evening: under a warm sun navy stays
+        // navy, and black is exposed for as black.
+        vec3 balance = mix(vec3(1.), dot(uSun, vec3(.30, .59, .11)) / max(uSun, vec3(.05)), .9 * step(uSun.b, uSun.r));
+        balance *= mix(.66, 1., smoothstep(.015, .16, dot(diffuseColor.rgb, vec3(.30, .59, .11))));
         reflectedLight.directDiffuse *= balance;
         reflectedLight.directSpecular *= balance;
         #ifdef USE_SHEEN

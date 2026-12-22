@@ -2,18 +2,19 @@
 // The field, with its controls. Loaded only when somebody goes there: nobody
 // buying a coat should have to download a landscape first.
 
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
 import '../experience.css'
 import { FlightHUD } from './FlightHUD'
 import { REST_FOV, restPosition } from './FlightRig'
+import { Guard } from './Guard'
 import { InfoPanel } from './InfoPanel'
 import { Nav } from './Nav'
 import { Scene } from './Scene'
 import { UI } from './UI'
 import { useScrollFlight } from '../hooks/useScrollFlight'
+import { useSharpness } from '../hooks/useSharpness'
 import { FIELD_TONE } from '../world/tone'
 import { GARMENTS } from '../data/garments'
 import type { DayNight, View, Weather } from '../types'
@@ -36,16 +37,6 @@ const CHAPTER_WEATHER: readonly { weather: Weather; wind: number }[] = [
   { weather: 'sunny', wind: 0.55 },
 ]
 
-class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { broken: boolean }> {
-  state = { broken: false }
-  static getDerivedStateFromError() {
-    return { broken: true }
-  }
-  render() {
-    return this.state.broken ? this.props.fallback : this.props.children
-  }
-}
-
 function canDraw(): boolean {
   try {
     return Boolean(document.createElement('canvas').getContext('webgl2'))
@@ -54,19 +45,53 @@ function canDraw(): boolean {
   }
 }
 
+/** Phones take the graphics context away from pages nobody is looking at. The
+ *  field is set up again when somebody is; a machine that keeps losing it gets
+ *  a photograph instead. */
+function useDrawing(supported: boolean) {
+  const [drawing, setDrawing] = useState<'live' | 'resting' | 'failed'>(supported ? 'live' : 'failed')
+  const [take, setTake] = useState(0)
+  const losses = useRef<number[]>([])
+
+  const onLost = useCallback(() => {
+    const now = performance.now()
+    losses.current = [...losses.current.filter(t => now - t < 60_000), now]
+    setTake(n => n + 1)
+    setDrawing(losses.current.length > 2 ? 'failed' : 'resting')
+  }, [])
+
+  useEffect(() => {
+    if (drawing !== 'resting') return
+    let timer = 0
+    const wake = () => {
+      window.clearTimeout(timer)
+      if (document.visibilityState === 'visible') timer = window.setTimeout(() => setDrawing('live'), 250)
+    }
+    wake()
+    document.addEventListener('visibilitychange', wake)
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+  }, [drawing])
+
+  return { drawing, setDrawing, take, onLost }
+}
+
 export default function Experience({ garment, onGarmentChange, onNavigate, onExit }: ExperienceProps) {
   const [wind, setWind] = useState(0.35)
   const [weather, setWeather] = useState<Weather>('windy')
   const [dayNight, setDayNight] = useState<DayNight>('day')
   const [quality, setQuality] = useState<'high' | 'low'>(() =>
     window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high')
-  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 1.75))
   const [showInfo, setShowInfo] = useState(false)
   const [ready, setReady] = useState(false)
-  const [lost, setLost] = useState(false)
+  /** The piece that could not be fetched, if one could not. */
+  const [missing, setMissing] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const supported = useMemo(canDraw, [])
+  const { drawing, setDrawing, take, onLost } = useDrawing(supported)
+  const drawn = drawing !== 'failed'
   const gauge = useRef(0)
-  const flight = useScrollFlight(supported && !lost)
+  const flight = useScrollFlight(drawn)
+  const { dpr, sharpen, monitor } = useSharpness(useCallback(() => setQuality('low'), []))
 
   // Under reduced motion the field holds still until it is asked not to.
   const [moving, setMoving] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -95,54 +120,62 @@ export default function Experience({ garment, onGarmentChange, onNavigate, onExi
   }, [onExit])
 
   const piece = GARMENTS.find(g => g.id === garment) ?? GARMENTS[0]
-  const onReady = useCallback(() => setReady(true), [])
-  const onError = useCallback(() => { setReady(true) }, [])
-
-  const still = (
-    <div className="xp-still">
-      <img src={piece.image} alt={`${piece.name}, digital sample`} width={1200} height={1500} />
-      <p>This browser could not draw the field, so here is the piece on its own. Everything else on the site still works.</p>
-    </div>
-  )
+  const onReady = useCallback(() => { setReady(true); setMissing(null) }, [])
+  const onError = useCallback((id: string) => { setReady(true); setMissing(id) }, [])
 
   return (
     <div className="xp" data-ready={ready || undefined}>
       <Nav view="experience" onNavigate={onNavigate} tone="loud" />
       <main id="main" className="xp-stage" aria-label={`${piece.name} standing in a field`}>
-        {supported && !lost ? (
-          <Guard fallback={still}>
-            <Canvas
-              shadows="soft"
-              dpr={dpr}
-              gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: FIELD_TONE }}
-              camera={{ position: restPosition(1.6), fov: REST_FOV, near: 0.08, far: 320 }}
-              onCreated={({ gl }) => {
-                gl.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); setLost(true) })
-              }}
-            >
-              <PerformanceMonitor
-                onDecline={() => setDpr(d => Math.max(0.85, d * 0.8))}
-                onFallback={() => setQuality('low')}
-                flipflops={3}
-              />
-              <Scene
-                windStrength={wind}
-                weather={weather}
-                dayNight={dayNight}
-                garment={piece.id}
-                quality={quality}
-                flightProgress={flight.progress}
-                flightActive={!flight.done}
-                moving={moving}
-                gauge={gauge}
-                onReady={onReady}
-                onError={onError}
-              />
-            </Canvas>
+        {drawn ? (
+          <>
+            {drawing === 'live' && (
+              <Guard key={take} fallback={null} onBreak={() => setDrawing('failed')}>
+                <Canvas
+                  shadows="soft"
+                  dpr={dpr}
+                  gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: FIELD_TONE }}
+                  camera={{ position: restPosition(1.6), fov: REST_FOV, near: 0.08, far: 320 }}
+                  onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', () => {
+                    // A canvas being put away also gives its context up.
+                    if (!gl.domElement.isConnected) return
+                    setReady(false)
+                    onLost()
+                  })}
+                >
+                  {/* Not while things are still arriving: that says nothing about the machine. */}
+                  {ready && <PerformanceMonitor {...monitor} />}
+                  <Scene
+                    windStrength={wind}
+                    weather={weather}
+                    dayNight={dayNight}
+                    garment={piece.id}
+                    attempt={attempt}
+                    quality={quality}
+                    flightProgress={flight.progress}
+                    flightActive={!flight.done}
+                    moving={moving}
+                    gauge={gauge}
+                    onReady={onReady}
+                    onError={onError}
+                  />
+                </Canvas>
+              </Guard>
+            )}
             <FlightHUD progress={flight.progress} done={flight.done} chapter={flight.chapter} />
+            {missing === piece.id && (
+              <div className="xp-missing" role="status">
+                <p>{piece.name} did not arrive.</p>
+                <button type="button" onClick={() => { setMissing(null); setAttempt(n => n + 1) }}>Try again</button>
+              </div>
+            )}
             <div className="xp-wait" aria-hidden={ready}><p>Walking out to the vlei</p></div>
-          </Guard>
-        ) : still}
+          </>
+        ) : (
+          <div className="xp-still">
+            <img src={piece.image} alt={`${piece.name}, digital sample`} width={1200} height={1500} />
+          </div>
+        )}
       </main>
       <UI
         windStrength={wind}
@@ -152,14 +185,16 @@ export default function Experience({ garment, onGarmentChange, onNavigate, onExi
         dayNight={dayNight}
         onDayNightToggle={() => setDayNight(d => (d === 'day' ? 'night' : 'day'))}
         quality={quality}
-        onQualityChange={setQuality}
+        onQualityChange={q => { setQuality(q); if (q === 'high') sharpen() }}
         garments={GARMENTS}
         selectedGarment={piece.id}
         onGarmentChange={onGarmentChange}
         onInfoToggle={() => setShowInfo(v => !v)}
         showInfo={showInfo}
         gauge={gauge}
-        flightActive={supported && !lost && !flight.done}
+        drawn={drawn}
+        onRedraw={supported ? () => { setReady(false); setDrawing('live') } : undefined}
+        flightActive={drawn && !flight.done}
         chapter={flight.chapter}
         maxChapter={flight.maxChapter}
         onSkip={flight.skip}

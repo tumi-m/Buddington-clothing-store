@@ -4,6 +4,7 @@
 // unzipped them on the way, so the bytes decide, not the headers.
 
 import * as THREE from 'three'
+import { persist } from './persist'
 
 export interface GarmentAsset {
   geometry: THREE.BufferGeometry
@@ -30,6 +31,11 @@ async function bytes(url: string): Promise<ArrayBuffer> {
   const raw = await res.arrayBuffer()
   const head = new Uint8Array(raw, 0, 2)
   if (head[0] !== 0x1f || head[1] !== 0x8b) return raw
+  if (typeof DecompressionStream === 'undefined') {
+    // Safari before 16.4 and older Firefox.
+    const { gunzipSync } = await import('three/examples/jsm/libs/fflate.module.js')
+    return gunzipSync(new Uint8Array(raw)).slice().buffer
+  }
   const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))
   return new Response(stream).arrayBuffer()
 }
@@ -106,7 +112,7 @@ const cache = new Map<string, Promise<GarmentAsset>>()
 export function loadGarment(file: string): Promise<GarmentAsset> {
   let p = cache.get(file)
   if (!p) {
-    p = bytes(`/garments/${file}.bin`).then(parse)
+    p = persist(() => bytes(`/garments/${file}.bin`)).then(parse)
     // A failed download may be retried; it must not be remembered as the answer.
     p.catch(() => cache.delete(file))
     cache.set(file, p)

@@ -41,6 +41,11 @@ export interface ClothSpec {
 const SUBSTEPS = 5
 const GRAVITY = 9.81
 const NEAR = 3 // capsules considered per point
+// Below the hip, where cloth hangs clear of the wearer:
+const SPILL = 1 // how much harder it is thrown about at gale
+const STREAM = 0.9 // how strongly the lee side is drawn out downwind
+const HEM_SLACK = 0.14 // metres further it may travel before the rest holds it back
+const HEM_EASE = 0.3 // how much less it wants to hang straight
 const TUCK = 0.018 // metres that covered cloth is drawn in
 
 export class ClothSim {
@@ -418,10 +423,12 @@ export class ClothSim {
       // Cloth lying along the stream is not left alone by it: waves run down it
       // from the edge that meets the wind, as on a flag, and grow toward the hem.
       // The lee side is drawn outward by the low pressure behind the wearer.
+      const hem = Math.min(1, Math.max(0, (1.04 - cy) * 2.4)) * this.loose[t / 3]
       const free = Math.min(1, Math.max(0, (1.46 - cy) * 1.5)) * this.loose[t / 3]
       const along = cx * dirX + cz * dirZ
       const wave = Math.sin(along * 14 - time * (9 + s * 1.15) + cy * 3.1) + 0.55 * Math.sin(along * 8 + cy * 9 + time * (6 + s * 0.8))
-      g += 0.5 * 1.2 * s * s * free * (0.46 * wave * (1 - 0.45 * Math.abs(facing)) + 0.16 * Math.max(0, facing)) / 3
+      g += 0.5 * 1.2 * s * s * free * (0.46 * wave * (1 - 0.45 * Math.abs(facing)) + (0.16 + STREAM * hem) * Math.max(0, facing)) / 3
+      g *= 1 + SPILL * hem * Math.min(1, s / 9)
       const gx = nx * g, gy = ny * g, gz = nz * g
       f[a] += gx; f[a + 1] += gy; f[a + 2] += gz
       f[b] += gx; f[b + 1] += gy; f[b + 2] += gz
@@ -462,8 +469,10 @@ export class ClothSim {
       const below = Math.max(0.12, 1.5 - rest[k + 1])
       // Past a hand and a half of travel the rest of the garment is being lifted
       // too, and says so. A sleeve has less to give: there is an arm in it.
-      const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16 + 0.08 * this.arm[i]) * (26 + 40 * this.arm[i])
-      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + 0.8 * this.arm[i] + far)) + hold[i] * 0.4
+      // A hem has the most to give, and at gale it takes it.
+      const hem = Math.min(1, Math.max(0, (1.0 - rest[k + 1]) * 2.6)) * (1 - this.arm[i])
+      const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16 - HEM_SLACK * hem + 0.08 * this.arm[i]) * (26 - 14 * hem + 40 * this.arm[i])
+      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 - HEM_EASE * hem + 0.8 * this.arm[i] + far)) + hold[i] * 0.4
       p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
     }
   }

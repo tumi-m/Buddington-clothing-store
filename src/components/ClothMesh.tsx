@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { clock } from '../world/clock'
 import { ClothSim } from '../world/clothSim'
 import { loadGarment } from '../world/garmentAsset'
-import { garmentMaterials } from '../world/garmentMaterial'
+import { garmentMaterials, loadPrint } from '../world/garmentMaterial'
 import type { GarmentMaterials } from '../world/garmentMaterial'
 import { live } from '../world/mood'
 import { sampleFor } from '../world/samples'
@@ -30,11 +30,11 @@ const CHANGE_S = 0.95
 
 async function dress(id: string): Promise<Worn> {
   const s = sampleFor(id)
-  const asset = await loadGarment(s.file)
+  const [asset, print] = await Promise.all([loadGarment(s.file), s.dazzle ? loadPrint() : null])
   const sim = new ClothSim(asset, s.cloth)
   const tex = new THREE.DataTexture(sim.bones as Float32Array<ArrayBuffer>, 2, sim.n, THREE.RGBAFormat, THREE.FloatType)
   tex.needsUpdate = true
-  const mat = garmentMaterials(s, tex)
+  const mat = garmentMaterials(s, tex, print)
   const mesh = new THREE.Mesh(asset.geometry, mat.surface)
   mesh.customDepthMaterial = mat.shadow
   mesh.castShadow = mesh.receiveShadow = true
@@ -52,16 +52,17 @@ function undress(w: Worn) {
 
 interface ClothMeshProps {
   garment: string
+  attempt: number
   /** False holds the cloth still: for reduced motion. */
   moving: boolean
   onReady?: () => void
-  onError?: () => void
+  /** The piece could not be fetched. What was on show stays on show. */
+  onError?: (id: string) => void
 }
 
-export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps) {
+export function ClothMesh({ garment, attempt, moving, onReady, onError }: ClothMeshProps) {
   const root = useRef<THREE.Group>(null)
   const worn = useRef<Worn[]>([])
-  const [failed, setFailed] = useState(false)
   // Under reduced motion one piece simply takes the place of the last.
   const [cutTo] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const ready = useRef(onReady)
@@ -71,7 +72,8 @@ export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps)
 
   useEffect(() => {
     let current = true
-    setFailed(false)
+    // Back to the piece still standing here, after another failed to come.
+    if (worn.current.some(w => w.id === garment && !w.leaving)) { ready.current?.(); return }
     dress(garment).then(w => {
       if (!current || !root.current) return undress(w)
       for (const o of worn.current) if (!o.leaving) {
@@ -85,12 +87,10 @@ export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps)
       root.current.add(w.mesh)
       ready.current?.()
     }).catch(() => {
-      if (!current) return
-      setFailed(true)
-      error.current?.()
+      if (current) error.current?.(garment)
     })
     return () => { current = false }
-  }, [garment])
+  }, [garment, attempt])
 
   useEffect(() => () => {
     worn.current.forEach(undress)
@@ -131,7 +131,6 @@ export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps)
     for (const w of worn.current) w.sim.strike(e.point.x, e.point.y, e.point.z, 0.13, d.x, d.y, d.z)
   }
 
-  if (failed) return null
   return (
     <group>
       <group ref={root} />
