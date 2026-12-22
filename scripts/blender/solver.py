@@ -6,14 +6,14 @@ lookup per vertex) and because nothing here needs to be interactive.
 """
 import numpy as np
 from numba import njit
-from body import body_sdf
+from body import core_sdf
 
 LO = np.array([-0.62, 0.00, -0.42])
 HI = np.array([0.62, 1.80, 0.42])
 H = 0.01
 
 
-def body_grid(sdf=body_sdf):
+def body_grid(sdf=core_sdf):
     ax = [np.arange(LO[i], HI[i] + H, H) for i in range(3)]
     g = np.stack(np.meshgrid(*ax, indexing='ij'), -1)
     return sdf(g).astype(np.float32)
@@ -37,7 +37,7 @@ def _sample(g, lo, h, x, y, z):
 
 @njit(cache=True, fastmath=True)
 def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
-        frames, iters, dt, gravity, wind, thick, friction, damp, sew_from, self_r, sew_gap, anc, anc_p, anc_k):
+        frames, iters, dt, gravity, wind, thick, friction, damp, sew_from, self_r, sew_gap, anc, anc_p, anc_k, arm0, arm1, lower_at, lower_for):
     n = x.shape[0]
     v = np.zeros_like(x)
     p = x.copy()
@@ -45,7 +45,14 @@ def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
     ncell = 1 << 16
     head = np.full(ncell, -1, np.int64)
     nxt = np.empty(n, np.int64)
+    arms = arm0.copy()
     for fr in range(frames):
+        # the arm comes down on an eased path between two poses
+        u = min(1.0, max(0.0, (fr - lower_at) / max(1, lower_for)))
+        u = u * u * (3 - 2 * u)
+        for q in range(arms.shape[0]):
+            for c in range(8):
+                arms[q, c] = arm0[q, c] * (1 - u) + arm1[q, c] * u
         # aerodynamic force per triangle, so wind presses faces it can see
         f = np.zeros_like(x)
         if wind[0] != 0 or wind[1] != 0 or wind[2] != 0:
@@ -85,7 +92,7 @@ def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
             for s in range(anc.shape[0]):
                 i = anc[s]
                 for c in range(3):
-                    p[i, c] += (anc_p[s, c] - p[i, c]) * anc_k
+                    p[i, c] += (anc_p[s, c] - p[i, c]) * anc_k[s, c]
             for s in range(ne):
                 i, j = e[s]
                 dx, dy, dz = p[j, 0] - p[i, 0], p[j, 1] - p[i, 1], p[j, 2] - p[i, 2]
@@ -148,6 +155,29 @@ def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
                     p[i, 0] -= (mx - mn * gx) * friction
                     p[i, 1] -= (my - mn * gy) * friction
                     p[i, 2] -= (mz - mn * gz) * friction
+                # arms, mirrored: a sleeve only ever meets its own side
+                sx = 1.0 if p[i, 0] >= 0 else -1.0
+                px = p[i, 0] * sx
+                best, bx, by, bz = 0.0, 0.0, 0.0, 0.0
+                for q in range(arms.shape[0]):
+                    ax, ay, az = arms[q, 3] - arms[q, 0], arms[q, 4] - arms[q, 1], arms[q, 5] - arms[q, 2]
+                    qx, qy, qz = px - arms[q, 0], p[i, 1] - arms[q, 1], p[i, 2] - arms[q, 2]
+                    t = (qx * ax + qy * ay + qz * az) / (ax * ax + ay * ay + az * az)
+                    t = min(1.0, max(0.0, t))
+                    qx -= ax * t; qy -= ay * t; qz -= az * t
+                    ln = np.sqrt(qx * qx + qy * qy + qz * qz) + 1e-12
+                    d = ln - (arms[q, 6] * (1 - t) + arms[q, 7] * t) - thick[i]
+                    if d < best:
+                        best, bx, by, bz = d, qx / ln, qy / ln, qz / ln
+                if best < 0:
+                    bx *= sx
+                    p[i, 0] -= bx * best; p[i, 1] -= by * best; p[i, 2] -= bz * best
+                    mx, my, mz = p[i, 0] - x[i, 0], p[i, 1] - x[i, 1], p[i, 2] - x[i, 2]
+                    mn = mx * bx + my * by + mz * bz
+                    fk = friction * 0.5
+                    p[i, 0] -= (mx - mn * bx) * fk
+                    p[i, 1] -= (my - mn * by) * fk
+                    p[i, 2] -= (mz - mn * bz) * fk
         vm = 0.0
         for i in range(n):
             for c in range(3):

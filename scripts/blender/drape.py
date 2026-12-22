@@ -2,6 +2,7 @@
 import sys, time
 import numpy as np
 import tailor
+from body import arm_capsules
 from solver import run, body_grid, edges_and_bends, LO, H
 
 FABRIC = {  # stretch, bend, stand-off from the body (m)
@@ -27,7 +28,7 @@ def weld(n, sew):
     return g
 
 
-def drape(name, h=0.014, frames=(130, 300), wind=(0, 0, 0), log=print):
+def drape(name, h=0.014, frames=(120, 330), wind=(0, 0, 0), log=print):
     t = time.time()
     g = getattr(tailor, name)(h)
     x, flat, f, part, sew = g.assemble()
@@ -51,13 +52,14 @@ def drape(name, h=0.014, frames=(130, 300), wind=(0, 0, 0), log=print):
     stiff = g.stiff(flat, part) if hasattr(g, 'stiff') else np.ones(len(x))
     bk = np.clip(fab[1] * np.minimum(stiff[b[:, 0]], stiff[b[:, 1]]), 0, 0.95)
     btn = tailor.button(g, 1, -1, g.buttons) if hasattr(g, 'buttons') else np.zeros((0, 2), np.int64)
-    anc, anc_p = g.anchors() if hasattr(g, 'anchors') else (np.zeros(0, np.int64), np.zeros((0, 3)))
-    base = dict(grid=grid, lo=LO, h=H, iters=18, dt=1 / 90, anc_p=anc_p, anc_k=0.35)
+    anc, anc_p, anc_k = g.anchors() if hasattr(g, 'anchors') else (np.zeros(0, np.int64), np.zeros((0, 3)), np.zeros((0, 3)))
+    base = dict(grid=grid, lo=LO, h=H, iters=18, dt=1 / 90, anc_p=anc_p, anc_k=anc_k)
+    up, down = arm_capsules(tailor.RAISED), arm_capsules(0.0)
     log(name, 'verts', len(x), 'tris', len(f), 'seam pairs', len(sew), round(time.time() - t, 1), 's')
     s1 = np.r_[sew, btn]
     x = run(x, np.ones(len(x)), e=e, el=el, ek=np.full(len(e), fab[0]), b=b, bl=bl, bk=bk, sew=s1,
-            sew_gap=np.r_[np.zeros(len(sew)), np.full(len(btn), 0.008)], tris=f, thick=np.full(len(x), fab[2]),
-            frames=frames[0], gravity=1.2, friction=0.2, damp=0.94, sew_from=80, self_r=0.0, wind=np.zeros(3), anc=anc, **base)
+            sew_gap=np.r_[np.zeros(len(sew)), np.full(len(btn), 0.010)], tris=f, thick=np.full(len(x), fab[2]),
+            frames=frames[0], gravity=1.2, friction=0.2, damp=0.94, sew_from=80, self_r=0.0, wind=np.zeros(3), anc=anc, arm0=up, arm1=up, lower_at=0, lower_for=1, **base)
     gap = np.linalg.norm(x[sew[:, 0]] - x[sew[:, 1]], axis=1).max()
     w = weld(len(x), sew)
     m = w.max() + 1
@@ -90,8 +92,9 @@ def drape(name, h=0.014, frames=(130, 300), wind=(0, 0, 0), log=print):
     if hasattr(g, 'pin'):
         inv[np.unique(w[g.pin(flat)])] = 0
     X = run(X, inv, e=we[k1], el=el[k1], ek=np.full(k1.sum(), fab[0]), b=B, bl=BL, bk=BK, sew=bw,
-            sew_gap=np.full(len(bw), 0.007), tris=wf, thick=th, frames=frames[1], gravity=9.8, friction=0.4,
-            damp=0.985, sew_from=1, self_r=min(0.0095, h * 0.68), wind=np.array(wind, float), anc=w[anc] if len(anc) else anc, **base)
+            sew_gap=np.full(len(bw), 0.009), tris=wf, thick=th, frames=frames[1], gravity=9.8, friction=0.4,
+            damp=0.985, sew_from=1, self_r=min(0.0095, h * 0.68), wind=np.array(wind, float), anc=w[anc] if len(anc) else anc,
+            arm0=up, arm1=down, lower_at=30, lower_for=130, **base)
     st = np.linalg.norm(X[we[k1][:, 0]] - X[we[k1][:, 1]], axis=1) / el[k1]
     log('  settled', round(time.time() - t, 1), 's  stretch p99', round(np.percentile(st, 99), 3))
     return g, X[w], flat, f, part, w

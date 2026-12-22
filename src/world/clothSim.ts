@@ -1,0 +1,405 @@
+// FILE: src/world/clothSim.ts
+// Cloth on an invisible wearer. Only a coarse cage is simulated here (about a
+// thousand points, small-step XPBD); the detailed garment follows it on the
+// GPU, four weights a vertex, so pressed details survive any wind.
+
+import type { GarmentAsset } from './garmentAsset'
+
+/** ax ay az bx by bz ra rb, metres. Printed from scripts/blender/body.py. */
+const WEARER: readonly (readonly number[])[] = [
+  [-0.07, 0.93, -0.012, 0.07, 0.93, -0.012, 0.106, 0.106],
+  [-0.05, 1.06, 0.005, 0.05, 1.06, 0.005, 0.1, 0.1],
+  [-0.052, 1.19, 0.005, 0.052, 1.19, 0.005, 0.103, 0.103],
+  [-0.066, 1.32, -0.002, 0.066, 1.32, -0.002, 0.11, 0.11],
+  [-0.095, 1.44, -0.014, 0.095, 1.44, -0.014, 0.078, 0.078],
+  [0, 1.49, -0.018, 0, 1.6, 0, 0.057, 0.057],
+  [0.092, 0.935, 0, 0.108, 0.51, 0.012, 0.073, 0.073],
+  [0.108, 0.51, 0.012, 0.12, 0.095, -0.025, 0.049, 0.049],
+  [-0.092, 0.935, 0, -0.108, 0.51, 0.012, 0.073, 0.073],
+  [-0.108, 0.51, 0.012, -0.12, 0.095, -0.025, 0.049, 0.049],
+  [0.17, 1.432, -0.012, 0.205, 1.345, -0.024, 0.055, 0.051],
+  [0.205, 1.345, -0.024, 0.234, 1.258, -0.029, 0.051, 0.047],
+  [0.234, 1.258, -0.029, 0.258, 1.172, -0.026, 0.047, 0.043],
+  [0.258, 1.172, -0.026, 0.276, 1.086, -0.015, 0.043, 0.041],
+  [0.276, 1.086, -0.015, 0.289, 1, 0.004, 0.041, 0.035],
+  [0.289, 1, 0.004, 0.296, 0.915, 0.03, 0.035, 0.029],
+  [-0.17, 1.432, -0.012, -0.205, 1.345, -0.024, 0.055, 0.051],
+  [-0.205, 1.345, -0.024, -0.234, 1.258, -0.029, 0.051, 0.047],
+  [-0.234, 1.258, -0.029, -0.258, 1.172, -0.026, 0.047, 0.043],
+  [-0.258, 1.172, -0.026, -0.276, 1.086, -0.015, 0.043, 0.041],
+  [-0.276, 1.086, -0.015, -0.289, 1, 0.004, 0.041, 0.035],
+  [-0.289, 1, 0.004, -0.296, 0.915, 0.03, 0.035, 0.029],
+]
+
+export interface ClothSpec {
+  /** kg per square metre: what decides how late the hem arrives. */
+  weight: number
+  /** 0 limp .. 1 stiff */
+  body: number
+}
+
+const SUBSTEPS = 5
+const GRAVITY = 9.81
+const NEAR = 3 // capsules considered per point
+
+export class ClothSim {
+  readonly n: number
+  readonly x: Float32Array
+  /** Two texels a point: rotation from rest, then translation. */
+  readonly bones: Float32Array
+  private readonly rest: Float32Array
+  private readonly p: Float32Array
+  private readonly v: Float32Array
+  private readonly f: Float32Array
+  private readonly tris: Uint16Array
+  private readonly hold: Float32Array
+  private readonly links: Uint16Array
+  private readonly linkLen: Float32Array
+  private readonly linkSoft: Float32Array
+  private readonly stretchCount: number
+  private readonly pairs: Uint16Array
+  private readonly pairLen: Float32Array
+  private readonly capIndex: Uint8Array
+  private readonly capRadius: Float32Array
+  private readonly ring: Uint16Array
+  private readonly ringStart: Uint32Array
+  private readonly ringC: Float32Array
+  private readonly frame0: Float32Array
+  private readonly invMass: number
+  private spare = 0
+  private phase = 0
+
+  constructor(asset: GarmentAsset, spec: ClothSpec) {
+    const n = asset.cage.length / 3
+    this.n = n
+    this.rest = asset.cage
+    this.x = asset.cage.slice()
+    this.p = asset.cage.slice()
+    this.v = new Float32Array(n * 3)
+    this.f = new Float32Array(n * 3)
+    this.tris = asset.cageTris
+    this.hold = asset.hold
+    this.pairs = asset.pairs
+    this.bones = new Float32Array(n * 8)
+
+    // Stretch edges, then a bend link across every edge two triangles share.
+    const opposite = new Map<number, number[]>()
+    let area = 0
+    for (let t = 0; t < this.tris.length; t += 3) {
+      const [a, b, c] = [this.tris[t], this.tris[t + 1], this.tris[t + 2]]
+      area += this.triArea(a, b, c)
+      for (const [i, j, k] of [[a, b, c], [b, c, a], [c, a, b]]) {
+        const key = Math.min(i, j) * 65536 + Math.max(i, j)
+        const o = opposite.get(key)
+        if (o) o.push(k)
+        else opposite.set(key, [k])
+      }
+    }
+    this.invMass = n / (area * spec.weight)
+    const keys = [...opposite.keys()]
+    const bends = [...opposite.values()].filter(o => o.length === 2 && o[0] !== o[1])
+    this.stretchCount = keys.length
+    const total = keys.length + bends.length
+    this.links = new Uint16Array(total * 2)
+    this.linkLen = new Float32Array(total)
+    this.linkSoft = new Float32Array(total)
+    keys.forEach((key, i) => {
+      this.links[i * 2] = Math.floor(key / 65536)
+      this.links[i * 2 + 1] = key % 65536
+      this.linkSoft[i] = 1
+    })
+    bends.forEach((o, k) => {
+      const i = keys.length + k
+      this.links[i * 2] = o[0]
+      this.links[i * 2 + 1] = o[1]
+      this.linkSoft[i] = 0.015 + 0.16 * spec.body * spec.body
+    })
+    for (let i = 0; i < total; i++) this.linkLen[i] = this.gap(this.links[i * 2], this.links[i * 2 + 1])
+    this.pairLen = new Float32Array(this.pairs.length / 2)
+    for (let i = 0; i < this.pairLen.length; i++) this.pairLen[i] = this.gap(this.pairs[i * 2], this.pairs[i * 2 + 1])
+
+    // Each point only ever meets the few capsules nearest to it, and never at a
+    // radius that would push it out of the shape it was draped in.
+    this.capIndex = new Uint8Array(n * NEAR)
+    this.capRadius = new Float32Array(n * NEAR)
+    for (let i = 0; i < n; i++) {
+      const d = WEARER.map((_, c) => ({ c, d: this.capDistance(i, c) })).sort((a, b) => a.d - b.d)
+      for (let k = 0; k < NEAR; k++) {
+        this.capIndex[i * NEAR + k] = d[k].c
+        this.capRadius[i * NEAR + k] = Math.min(0.006, d[k].d)
+      }
+    }
+
+    // Frames: two fixed combinations of neighbours that give the rest tangents.
+    const near: Set<number>[] = Array.from({ length: n }, () => new Set<number>())
+    for (let i = 0; i < this.stretchCount; i++) {
+      near[this.links[i * 2]].add(this.links[i * 2 + 1])
+      near[this.links[i * 2 + 1]].add(this.links[i * 2])
+    }
+    const normal = this.restNormals()
+    this.ringStart = new Uint32Array(n + 1)
+    for (let i = 0; i < n; i++) this.ringStart[i + 1] = this.ringStart[i] + near[i].size
+    this.ring = new Uint16Array(this.ringStart[n])
+    this.ringC = new Float32Array(this.ringStart[n] * 2)
+    this.frame0 = new Float32Array(n * 9)
+    for (let i = 0; i < n; i++) this.buildFrame(i, [...near[i]], normal)
+    this.writeBones()
+  }
+
+  private triArea(a: number, b: number, c: number): number {
+    const r = this.rest
+    const ux = r[b * 3] - r[a * 3], uy = r[b * 3 + 1] - r[a * 3 + 1], uz = r[b * 3 + 2] - r[a * 3 + 2]
+    const vx = r[c * 3] - r[a * 3], vy = r[c * 3 + 1] - r[a * 3 + 1], vz = r[c * 3 + 2] - r[a * 3 + 2]
+    return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
+  }
+
+  private gap(i: number, j: number): number {
+    const r = this.rest
+    return Math.hypot(r[i * 3] - r[j * 3], r[i * 3 + 1] - r[j * 3 + 1], r[i * 3 + 2] - r[j * 3 + 2])
+  }
+
+  private capDistance(i: number, c: number): number {
+    const k = WEARER[c]
+    const r = this.rest
+    const ax = k[3] - k[0], ay = k[4] - k[1], az = k[5] - k[2]
+    const qx = r[i * 3] - k[0], qy = r[i * 3 + 1] - k[1], qz = r[i * 3 + 2] - k[2]
+    const t = Math.min(1, Math.max(0, (qx * ax + qy * ay + qz * az) / (ax * ax + ay * ay + az * az)))
+    return Math.hypot(qx - ax * t, qy - ay * t, qz - az * t) - (k[6] * (1 - t) + k[7] * t)
+  }
+
+  private restNormals(): Float32Array {
+    const out = new Float32Array(this.n * 3)
+    const r = this.rest
+    for (let t = 0; t < this.tris.length; t += 3) {
+      const a = this.tris[t] * 3, b = this.tris[t + 1] * 3, c = this.tris[t + 2] * 3
+      const ux = r[b] - r[a], uy = r[b + 1] - r[a + 1], uz = r[b + 2] - r[a + 2]
+      const vx = r[c] - r[a], vy = r[c + 1] - r[a + 1], vz = r[c + 2] - r[a + 2]
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+      for (const i of [a, b, c]) { out[i] += nx; out[i + 1] += ny; out[i + 2] += nz }
+    }
+    for (let i = 0; i < this.n; i++) {
+      const l = Math.hypot(out[i * 3], out[i * 3 + 1], out[i * 3 + 2]) || 1
+      out[i * 3] /= l; out[i * 3 + 1] /= l; out[i * 3 + 2] /= l
+    }
+    return out
+  }
+
+  private buildFrame(i: number, near: number[], normal: Float32Array) {
+    const r = this.rest
+    const nx = normal[i * 3], ny = normal[i * 3 + 1], nz = normal[i * 3 + 2]
+    const sx = Math.abs(ny) < 0.9 ? 0 : 1, sy = sx ? 0 : 1
+    let tx = sy * nz, ty = -sx * nz, tz = sx * ny - sy * nx
+    const tl = Math.hypot(tx, ty, tz) || 1
+    tx /= tl; ty /= tl; tz /= tl
+    const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx
+    let saa = 1e-9, sab = 0, sbb = 1e-9
+    const co = near.map(j => {
+      const dx = r[j * 3] - r[i * 3], dy = r[j * 3 + 1] - r[i * 3 + 1], dz = r[j * 3 + 2] - r[i * 3 + 2]
+      const a = dx * tx + dy * ty + dz * tz
+      const b = dx * bx + dy * by + dz * bz
+      saa += a * a; sab += a * b; sbb += b * b
+      return [a, b] as const
+    })
+    const det = saa * sbb - sab * sab || 1e-12
+    near.forEach((j, k) => {
+      const at = this.ringStart[i] + k
+      const [a, b] = co[k]
+      this.ring[at] = j
+      this.ringC[at * 2] = (sbb * a - sab * b) / det
+      this.ringC[at * 2 + 1] = (saa * b - sab * a) / det
+    })
+    this.frame0.set(this.readFrame(i, r), i * 9)
+  }
+
+  private readonly out9 = new Float32Array(9)
+
+  /** Orthonormal tangent, bitangent, normal at a point. */
+  private readFrame(i: number, x: Float32Array): Float32Array {
+    let ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0
+    const px = x[i * 3], py = x[i * 3 + 1], pz = x[i * 3 + 2]
+    for (let k = this.ringStart[i]; k < this.ringStart[i + 1]; k++) {
+      const j = this.ring[k] * 3
+      const c = this.ringC[k * 2], d = this.ringC[k * 2 + 1]
+      const dx = x[j] - px, dy = x[j + 1] - py, dz = x[j + 2] - pz
+      ax += dx * c; ay += dy * c; az += dz * c
+      bx += dx * d; by += dy * d; bz += dz * d
+    }
+    let l = 1 / (Math.sqrt(ax * ax + ay * ay + az * az) + 1e-12)
+    ax *= l; ay *= l; az *= l
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
+    l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-12)
+    nx *= l; ny *= l; nz *= l
+    const o = this.out9
+    o[0] = ax; o[1] = ay; o[2] = az
+    o[3] = ny * az - nz * ay; o[4] = nz * ax - nx * az; o[5] = nx * ay - ny * ax
+    o[6] = nx; o[7] = ny; o[8] = nz
+    return o
+  }
+
+  /** `air(x, y, z)` is the wind speed in m/s at a point; dir is horizontal. */
+  step(dt: number, dirX: number, dirZ: number, air: (x: number, y: number, z: number) => number) {
+    this.spare = Math.min(this.spare + dt, 1 / 20)
+    while (this.spare >= 1 / 60) {
+      this.spare -= 1 / 60
+      this.tick(1 / 60, dirX, dirZ, air)
+    }
+    this.writeBones()
+  }
+
+  /** Something struck the cloth: hail, or a hand. */
+  strike(x: number, y: number, z: number, radius: number, vx: number, vy: number, vz: number) {
+    for (let i = 0; i < this.n; i++) {
+      const dx = this.x[i * 3] - x, dy = this.x[i * 3 + 1] - y, dz = this.x[i * 3 + 2] - z
+      const w = Math.exp(-(dx * dx + dy * dy + dz * dz) / (radius * radius)) * (1 - this.hold[i])
+      if (w < 0.02) continue
+      this.v[i * 3] += vx * w; this.v[i * 3 + 1] += vy * w; this.v[i * 3 + 2] += vz * w
+    }
+  }
+
+  private tick(dt: number, dirX: number, dirZ: number, air: (x: number, y: number, z: number) => number) {
+    const { x, p, v, f, n, tris } = this
+    this.phase += dt
+    f.fill(0)
+    for (let t = 0; t < tris.length; t += 3) {
+      const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3
+      const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2]
+      const wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2]
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx
+      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-12
+      const cx = (x[a] + x[b] + x[c]) / 3, cy = (x[a + 1] + x[b + 1] + x[c + 1]) / 3, cz = (x[a + 2] + x[b + 2] + x[c + 2]) / 3
+      // Flutter: eddies a hand wide, shed faster as the air speeds up.
+      const s = air(cx, cy, cz)
+      const eddy = Math.sin(cy * 17 + this.phase * (3 + s * 1.5)) * Math.sin(cx * 13 - cz * 15 + this.phase * (2.2 + s * 1.1))
+      // Cloth facing downstream sits in the wearer's lee.
+      const facing = (nx * dirX + nz * dirZ) / l
+      const lee = facing > 0 ? 1 - 0.62 * facing : 1
+      const speed = s * lee * (1 + eddy * 0.42)
+      const rx = dirX * speed - (v[a] + v[b] + v[c]) / 3
+      const ry = s * 0.10 * eddy - (v[a + 1] + v[b + 1] + v[c + 1]) / 3
+      const rz = dirZ * speed - (v[a + 2] + v[b + 2] + v[c + 2]) / 3
+      const q = (nx * rx + ny * ry + nz * rz) / l
+      // 0.5 * air density * area * |q| q, shared by three points
+      const g = 0.5 * 1.2 * 0.5 * (Math.abs(q) + 0.8) * q / 3
+      const gx = nx * g, gy = ny * g, gz = nz * g
+      f[a] += gx; f[a + 1] += gy; f[a + 2] += gz
+      f[b] += gx; f[b + 1] += gy; f[b + 2] += gz
+      f[c] += gx; f[c + 1] += gy; f[c + 2] += gz
+    }
+    const h = dt / SUBSTEPS
+    const damp = Math.exp(-h * 1.6)
+    const top = 9
+    for (let s = 0; s < SUBSTEPS; s++) {
+      for (let i = 0; i < n * 3; i += 3) {
+        // The cage was cut at rest under gravity, so gravity only acts on what
+        // has moved: this keeps the drape the tailor left.
+        const im = this.invMass
+        v[i] = (v[i] + f[i] * im * h) * damp
+        v[i + 1] = (v[i + 1] + f[i + 1] * im * h) * damp
+        v[i + 2] = (v[i + 2] + f[i + 2] * im * h) * damp
+        const sp = Math.sqrt(v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2])
+        if (sp > top) { const k = top / sp; v[i] *= k; v[i + 1] *= k; v[i + 2] *= k }
+        p[i] = x[i] + v[i] * h
+        p[i + 1] = x[i + 1] + v[i + 1] * h
+        p[i + 2] = x[i + 2] + v[i + 2] * h
+      }
+      this.settle(h)
+      this.solve()
+      for (let i = 0; i < n * 3; i++) {
+        v[i] = (p[i] - x[i]) / h
+        x[i] = p[i]
+      }
+    }
+  }
+
+  /** Pendulum pull back to the hanging shape, and the neck that carries it. */
+  private settle(h: number) {
+    const { p, rest, hold, n } = this
+    for (let i = 0; i < n; i++) {
+      const k = i * 3
+      const dx = rest[k] - p[k], dy = rest[k + 1] - p[k + 1], dz = rest[k + 2] - p[k + 2]
+      const below = Math.max(0.12, 1.5 - rest[k + 1])
+      const w = Math.min(1, (GRAVITY / below) * h * h * 1.15) + hold[i] * 0.4
+      p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
+    }
+  }
+
+  private solve() {
+    const { p, links, linkLen, linkSoft, pairs, pairLen } = this
+    for (let i = 0, k = 0; i < linkLen.length; i++, k += 2) {
+      const a = links[k] * 3, b = links[k + 1] * 3
+      const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2]
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-12
+      let w = linkSoft[i]
+      if (i < this.stretchCount && d < linkLen[i]) w = 0.45 // cloth resists pulling far more than pushing
+      const c = ((d - linkLen[i]) / d) * 0.5 * w
+      p[a] += dx * c; p[a + 1] += dy * c; p[a + 2] += dz * c
+      p[b] -= dx * c; p[b + 1] -= dy * c; p[b + 2] -= dz * c
+    }
+    for (let i = 0; i < pairLen.length; i++) {
+      const a = pairs[i * 2] * 3, b = pairs[i * 2 + 1] * 3
+      const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2]
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-12
+      const c = ((d - pairLen[i]) / d) * 0.5
+      p[a] += dx * c; p[a + 1] += dy * c; p[a + 2] += dz * c
+      p[b] -= dx * c; p[b + 1] -= dy * c; p[b + 2] -= dz * c
+    }
+    const { x, n, capIndex, capRadius } = this
+    for (let i = 0; i < n; i++) {
+      const k = i * 3
+      for (let q = 0; q < NEAR; q++) {
+        const c = WEARER[capIndex[i * NEAR + q]]
+        const ax = c[3] - c[0], ay = c[4] - c[1], az = c[5] - c[2]
+        let qx = p[k] - c[0], qy = p[k + 1] - c[1], qz = p[k + 2] - c[2]
+        const t = Math.min(1, Math.max(0, (qx * ax + qy * ay + qz * az) / (ax * ax + ay * ay + az * az)))
+        qx -= ax * t; qy -= ay * t; qz -= az * t
+        const l = Math.sqrt(qx * qx + qy * qy + qz * qz) + 1e-12
+        const d = l - (c[6] * (1 - t) + c[7] * t) - capRadius[i * NEAR + q]
+        if (d >= 0) continue
+        const nx = qx / l, ny = qy / l, nz = qz / l
+        p[k] -= nx * d; p[k + 1] -= ny * d; p[k + 2] -= nz * d
+        const mx = p[k] - x[k], my = p[k + 1] - x[k + 1], mz = p[k + 2] - x[k + 2]
+        const m = mx * nx + my * ny + mz * nz
+        p[k] -= (mx - m * nx) * 0.35; p[k + 1] -= (my - m * ny) * 0.35; p[k + 2] -= (mz - m * nz) * 0.35
+      }
+    }
+  }
+
+  private writeBones() {
+    const { x, rest, bones, frame0: g, n } = this
+    for (let i = 0; i < n; i++) {
+      const f = this.readFrame(i, x)
+      const o = i * 9
+      // R = F * F0^T, rows of F0 being the rest frame
+      const m00 = f[0] * g[o] + f[3] * g[o + 3] + f[6] * g[o + 6]
+      const m01 = f[0] * g[o + 1] + f[3] * g[o + 4] + f[6] * g[o + 7]
+      const m02 = f[0] * g[o + 2] + f[3] * g[o + 5] + f[6] * g[o + 8]
+      const m10 = f[1] * g[o] + f[4] * g[o + 3] + f[7] * g[o + 6]
+      const m11 = f[1] * g[o + 1] + f[4] * g[o + 4] + f[7] * g[o + 7]
+      const m12 = f[1] * g[o + 2] + f[4] * g[o + 5] + f[7] * g[o + 8]
+      const m20 = f[2] * g[o] + f[5] * g[o + 3] + f[8] * g[o + 6]
+      const m21 = f[2] * g[o + 1] + f[5] * g[o + 4] + f[8] * g[o + 7]
+      const m22 = f[2] * g[o + 2] + f[5] * g[o + 5] + f[8] * g[o + 8]
+      let qx: number, qy: number, qz: number, qw: number
+      const tr = m00 + m11 + m22
+      if (tr > 0) {
+        const s = Math.sqrt(tr + 1) * 2
+        qw = s / 4; qx = (m21 - m12) / s; qy = (m02 - m20) / s; qz = (m10 - m01) / s
+      } else if (m00 > m11 && m00 > m22) {
+        const s = Math.sqrt(1 + m00 - m11 - m22) * 2
+        qw = (m21 - m12) / s; qx = s / 4; qy = (m01 + m10) / s; qz = (m02 + m20) / s
+      } else if (m11 > m22) {
+        const s = Math.sqrt(1 + m11 - m00 - m22) * 2
+        qw = (m02 - m20) / s; qx = (m01 + m10) / s; qy = s / 4; qz = (m12 + m21) / s
+      } else {
+        const s = Math.sqrt(1 + m22 - m00 - m11) * 2
+        qw = (m10 - m01) / s; qx = (m02 + m20) / s; qy = (m12 + m21) / s; qz = s / 4
+      }
+      const k = i * 8, r = i * 3
+      bones[k] = qx; bones[k + 1] = qy; bones[k + 2] = qz; bones[k + 3] = qw
+      bones[k + 4] = x[r] - (m00 * rest[r] + m01 * rest[r + 1] + m02 * rest[r + 2])
+      bones[k + 5] = x[r + 1] - (m10 * rest[r] + m11 * rest[r + 1] + m12 * rest[r + 2])
+      bones[k + 6] = x[r + 2] - (m20 * rest[r] + m21 * rest[r + 1] + m22 * rest[r + 2])
+      bones[k + 7] = 1
+    }
+  }
+}

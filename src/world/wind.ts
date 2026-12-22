@@ -1,0 +1,81 @@
+// FILE: src/world/wind.ts
+// One wind for the whole place. The grass, the water, the rain and the garment
+// all read the same field, so a gust can be watched crossing the meadow before
+// it reaches the cloth. The GLSL and the TypeScript must stay the same formula.
+
+import * as THREE from 'three'
+
+/** The machine stands on the right and blows left, slightly toward the lens. */
+export const WIND_DIR = new THREE.Vector2(-0.965, 0.262)
+export const MACHINE = new THREE.Vector3(2.06, 0, -0.12)
+const AXLE = 1.18
+
+export const windUniforms = {
+  uTime: { value: 0 },
+  /** x strength 0..1, y metres the gust pattern has travelled, z machine 0..1 */
+  uWind: { value: new THREE.Vector3(0.3, 0, 0.3) },
+}
+
+export const WIND_GLSL = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uWind;
+  const vec2 WIND_DIR = vec2(${WIND_DIR.x}, ${WIND_DIR.y});
+  float gustAt(vec2 p) {
+    vec2 q = vec2(dot(p, WIND_DIR) - uWind.y, dot(p, vec2(-WIND_DIR.y, WIND_DIR.x)));
+    float a = sin(q.x * 0.52 + 1.7 * sin(q.y * 0.31 + q.x * 0.11));
+    float b = sin(q.x * 1.27 + q.y * 0.83 + 2.1);
+    return clamp(0.5 + 0.36 * a + 0.16 * b, 0.0, 1.0);
+  }
+  float jetAt(vec2 p) {
+    vec2 d = p - vec2(${MACHINE.x.toFixed(2)}, ${MACHINE.z.toFixed(2)});
+    float along = dot(d, WIND_DIR);
+    float across = dot(d, vec2(-WIND_DIR.y, WIND_DIR.x));
+    float r = 0.55 + 0.20 * max(along, 0.0);
+    return smoothstep(0.1, 0.9, along) * exp(-across * across / (r * r)) / (1.0 + 0.10 * max(along, 0.0));
+  }
+  /** 0 calm .. about 1.6 in the machine's stream at full power */
+  float windAt(vec2 p) {
+    return uWind.x * (0.30 + 0.95 * gustAt(p)) + uWind.z * jetAt(p) * 0.75;
+  }
+`
+
+function gust(x: number, z: number): number {
+  const s = windUniforms.uWind.value
+  const qx = x * WIND_DIR.x + z * WIND_DIR.y - s.y
+  const qy = -x * WIND_DIR.y + z * WIND_DIR.x
+  const a = Math.sin(qx * 0.52 + 1.7 * Math.sin(qy * 0.31 + qx * 0.11))
+  const b = Math.sin(qx * 1.27 + qy * 0.83 + 2.1)
+  return Math.min(1, Math.max(0, 0.5 + 0.36 * a + 0.16 * b))
+}
+
+/** Air speed in m/s reaching a point on the garment. */
+export function airspeed(x: number, y: number, z: number): number {
+  const s = windUniforms.uWind.value
+  const dx = x - MACHINE.x
+  const dz = z - MACHINE.z
+  const along = dx * WIND_DIR.x + dz * WIND_DIR.y
+  const across = -dx * WIND_DIR.y + dz * WIND_DIR.x
+  const r = 0.5 + 0.2 * Math.max(along, 0)
+  const up = y - AXLE
+  const jet = Math.exp(-(across * across + up * up) / (r * r))
+  return s.x * (0.5 + 3.4 * gust(x, z)) + s.z * jet * (6.5 + 4.5 * gust(x * 2.3, z * 2.3))
+}
+
+let ambient = 0.2
+let machine = 0
+
+/** Eases toward the asked-for wind. A tunnel takes a moment to spin up. */
+export function advanceWind(dt: number, target: number, weather: number) {
+  const k = 1 - Math.exp(-dt * 1.6)
+  machine += (target - machine) * k
+  ambient += (Math.max(weather, target * 0.72) - ambient) * k
+  windUniforms.uTime.value += dt
+  const w = windUniforms.uWind.value
+  w.x = ambient
+  w.y += dt * (1.2 + ambient * 7.5)
+  w.z = machine
+}
+
+export function machineSpeed(): number {
+  return machine
+}

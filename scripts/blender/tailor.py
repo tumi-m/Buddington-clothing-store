@@ -1,9 +1,10 @@
 """Drafts for each piece. Metres; pattern v is height off the floor for bodies."""
 import numpy as np
-from body import SHOULDER, WRIST, arm_path
-from body import body_sdf, capsule, smin
+from body import SHOULDER, arm_capsules, core_sdf, smin
 from overlay import patch, strip
 from pattern import Panel, Garment, bez, line, length, mirror_x, resample
+
+RAISED = 36.0  # degrees the arms are lifted while a garment is sewn
 
 
 # ── Placement ────────────────────────────────────────────────────────────────
@@ -17,9 +18,10 @@ def on_torso(front, side=0, lift=0.0, A=0.212, B=0.172, R=0.185, zc=-0.004):
 
 def on_arm(side, r0, r1, drop=0.0):
     """Wrap a sleeve round the arm. u>0 is the front of the sleeve."""
-    top = np.array([0.196, 1.500, -0.012])
-    a = arm_path(9)
-    pts = np.r_[[top], a[2:] + [0.004, 0, 0], [WRIST + (a[-1] - a[-2]) / np.linalg.norm(a[-1] - a[-2]) * 0.22]]
+    arm = arm_capsules(RAISED)
+    pts = np.r_[arm[:, :3], arm[-1:, 3:6]]
+    d0 = (pts[1] - pts[0]) / np.linalg.norm(pts[1] - pts[0])
+    pts = np.r_[[SHOULDER + [0.028, 0.050, 0]], pts[1:], [pts[-1] + d0 * 0.2]]
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
 
     def place(q):
@@ -40,7 +42,7 @@ def on_arm(side, r0, r1, drop=0.0):
 
 
 # ── Blocks ───────────────────────────────────────────────────────────────────
-def sleeve(g, h, side, arm_b, arm_f, L, cuff, cap=0.150, ease=1.03, r=(0.070, 0.056), nb=None, nf=None, name='sleeve', part=0, push=0.034):
+def sleeve(g, h, side, arm_b, arm_f, L, cuff, cap=0.150, ease=1.03, r=(0.070, 0.056), nb=None, nf=None, name='sleeve', part=0):
     """One-piece sleeve whose cap is solved to fit the armhole it is sewn into."""
     def half(w):
         return bez((0, 0), (w * 0.42, 0.004), (w * 0.50, -cap), (w, -cap))
@@ -65,8 +67,6 @@ def sleeve(g, h, side, arm_b, arm_f, L, cuff, cap=0.150, ease=1.03, r=(0.070, 0.
                                        underF=under_f[::-1], capF=capF[::-1]), pl, h,
               dict(capB=nb, capF=nf, underB=nu, underF=nu), part)
     g.add(p)
-    q = p.flat[p.idx['cuff']] + [0, push]
-    p.cuff_at = pl(q)
     g.sew(p, 'underB', p, 'underF', flip=True)
     return p
 
@@ -107,18 +107,22 @@ def neck_stay(g, back, nsp_x=0.080, y=(1.524, 1.538), rz=0.062, zc=-0.016, shoul
     """A tailor tapes the back neck so the garment hangs from it. So do we."""
     def anchors():
         o = g.off['back']
-        idx, pos = [], []
+        idx, pos, k = [], [], []
         for nm, s in (('neckR', 1), ('neckL', -1)):
             for i in back.idx[nm]:
                 a = min(abs(back.flat[i, 0]) / nsp_x, 1.0)
                 th = a * np.pi * 0.52
                 idx.append(o + i)
                 pos.append([s * nsp_x * np.sin(th), y[0] + (y[1] - y[0]) * a ** 2, zc - rz * np.cos(th)])
+                k.append([0.35] * 3)
         for p in g.panels:
-            if hasattr(p, 'cuff_at'):
-                idx += [g.off[p.name] + i for i in p.idx['cuff']]
-                pos += list(p.cuff_at)
-        return np.array(idx, np.int64), np.array(pos)
+            # A ribbed hem grips the hip and stays level.
+            if hasattr(g, 'grip') and 'hem' in p.idx:
+                q = p.x[p.idx['hem']]
+                idx += [g.off[p.name] + i for i in p.idx['hem']]
+                pos += [[a[0] * 0.92, a[1] + g.grip, a[2] * 0.92] for a in q]
+                k += [[0.02, 0.25, 0.02]] * len(q)
+        return np.array(idx, np.int64), np.array(pos), np.array(k)
     g.anchors = anchors
 
 
@@ -142,7 +146,7 @@ def split_fronts(g, k, opening, hem_x, hem_y, over, n, h, back, sleeve_args):
         g.sew(sl, 'capF', p, 'arm')
     g.fronts, g.back = fronts, back
     neck_stay(g, back, abs(back.flat[back.idx['neckR'][0], 0]))
-    g.lift = lambda flat, part: np.where(part == g.panels.index(fronts[1]), 0.007 * np.clip(1 - (flat[:, 0] - 0.05) / 0.06, 0, 1), 0)
+    g.lift = lambda flat, part: np.where(part == g.panels.index(fronts[1]), 0.009 * np.clip(1 - (flat[:, 0] - 0.05) / 0.06, 0, 1), 0)
     g.stiff = lambda flat, part: np.where(np.isin(part, [g.panels.index(fronts[1]), g.panels.index(fronts[-1])]) & (flat[:, 0] < 0.07), 2.6, 1.0)
     return fronts
 
@@ -188,15 +192,29 @@ def grid_faces(nu, nv, closed_u=False):
     return np.array(f)
 
 
-def thick_sheet(P, t):
+def thick_sheet(P, t, closed=False):
     """Grid of points (nu, nv, 3) turned into a sheet with rounded edges."""
     nu, nv = P.shape[:2]
-    du, dv = np.gradient(P, axis=0), np.gradient(P, axis=1)
+    if closed:
+        du = (np.roll(P, -1, 0) - np.roll(P, 1, 0)) / 2
+    else:
+        du = np.gradient(P, axis=0)
+    dv = np.gradient(P, axis=1)
     n = np.cross(du, dv)
     n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-12
     A, B = (P + n * t / 2).reshape(-1, 3), (P - n * t / 2).reshape(-1, 3)
-    f = grid_faces(nu, nv)
+    f = grid_faces(nu, nv, closed)
     k = nu * nv
+    if closed:
+        w = []
+        for i in range(nu):
+            j = (i + 1) % nu
+            for r, q, turn in ((i * nv, j * nv, 1), (i * nv + nv - 1, j * nv + nv - 1, 0)):
+                w += [(r, q + k, q), (r, r + k, q + k)] if turn else [(r, q, q + k), (r, q + k, r + k)]
+        L = np.arange(nu) * np.linalg.norm(np.diff(P[:, nv // 2], axis=0), axis=1).mean()
+        M = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[0], axis=0), axis=1))]
+        uv = np.stack(np.meshgrid(L, M, indexing='ij'), -1).reshape(-1, 2)
+        return np.r_[A, B], np.r_[f, f[:, ::-1] + k, np.array(w)], np.r_[uv, uv]
     ring = [i * nv for i in range(nu)] + [(nu - 1) * nv + j for j in range(1, nv)] + \
            [i * nv + nv - 1 for i in range(nu - 2, -1, -1)] + [j for j in range(nv - 2, 0, -1)]
     w = []
@@ -233,7 +251,7 @@ def lay(carriers, put, panel, outline, h, kind, **kw):
     _, n = c(uv[f].mean(1), np.zeros(len(f)))
     if (np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]) * n).sum() < 0:
         f = f[:, ::-1]
-    put(v, f, uv + 0.23, kind)
+    put(v, f, uv + 0.23, kind, panel, uv)
 
 
 def neck_leaf(carriers, put, front_in, front_out, back_in, back_out, stand, t=0.0042, roll=0.0055, tilt=0.35, kind=2, n=26, rows=(5, 5, 9)):
@@ -286,31 +304,70 @@ def neck_leaf(carriers, put, front_in, front_out, back_in, back_out, stand, t=0.
 def neck_band(carriers, put, front_in, back_in, height, t=0.004, lean=0.1, flare=0.0, roll=0.0, kind=3, n=30, rows=8):
     """A standing band on the neck seam; `roll` curls its top edge outward."""
     pts = []
+    whole = 'front' in carriers
     for s in (1, -1):
-        c = carriers.get(f'front{s:+d}') or carriers['front']
-        flip = np.array([1, 1]) if f'front{s:+d}' in carriers else np.array([s, 1])
+        c = carriers['front'] if whole else carriers[f'front{s:+d}']
+        flip = np.array([s, 1]) if whole else np.array([1, 1])
         a, _ = c(resample(np.asarray(front_in, float), n) * flip, np.zeros(n))
         b, _ = carriers['back'](resample(np.asarray(back_in, float), n // 2)[1:] * [s, 1], np.zeros(n // 2 - 1))
         pts.append(np.r_[a, b])
     B = np.r_[pts[0], pts[1][::-1][1:]]
-    for _ in range(3):
-        B[1:-1] = B[1:-1] * 0.5 + (B[:-2] + B[2:]) * 0.25
+    if whole:
+        B = B[:-1]
+        for _ in range(8):
+            B = B * 0.5 + (np.roll(B, 1, 0) + np.roll(B, -1, 0)) * 0.25
+    else:
+        for _ in range(3):
+            B[1:-1] = B[1:-1] * 0.5 + (B[:-2] + B[2:]) * 0.25
     hz = B - np.array([0, 0, -0.03]); hz[:, 1] = 0
     hz /= np.linalg.norm(hz, axis=1, keepdims=True)
     H = np.interp(np.abs(np.linspace(-1, 1, len(B))), [0, 1], [height[1], height[0]])[:, None]
-    P = []
+    P = [B - np.array([0, 0.006, 0]) + hz * 0.001]
     for r in np.linspace(0, 1, rows):
         P.append(B + np.array([0, 1.0, 0]) * H * r - hz * lean * H * r + hz * flare * H * r * r)
     if roll:
         T = P[-1] + hz * roll
         for a in np.linspace(0, np.pi * 1.25, 9)[1:]:
             P.append(T - hz * roll * np.cos(a) + np.array([0, 1.0, 0]) * roll * np.sin(a))
-    v, f, uv = thick_sheet(np.array(P).transpose(1, 0, 2), t)
+    v, f, uv = thick_sheet(np.array(P).transpose(1, 0, 2), t, whole)
     put(v, f, uv + 0.31, kind)
 
 
-def cuff_ring(g, x, w, name):
-    return None
+def lapel_leaf(carrier, put, roll, outer, top, t=0.0036, r=0.0052, gap=0.0058, nv=16):
+    """A lapel: comes from inside the coat, rolls over the front edge and lies
+    on the chest. `roll`, `outer` run from the break point up; `top` runs from
+    the gorge to the tip, through the notch."""
+    nu = 54
+    R, O = resample(np.asarray(roll, float), nu), resample(np.asarray(outer, float), nu)
+    T = resample(np.asarray(top, float), nv)
+    u = np.linspace(0, 1, nu)
+    E, NE = carrier(R, np.zeros(nu))
+    for _ in range(12):
+        E[1:-1] = E[1:-1] * 0.5 + (E[:-2] + E[2:]) * 0.25
+        NE[1:-1] = NE[1:-1] * 0.5 + (NE[:-2] + NE[2:]) * 0.25
+    NE /= np.linalg.norm(NE, axis=1, keepdims=True)
+    tang = np.gradient(E, axis=0)
+    tang /= np.linalg.norm(tang, axis=1, keepdims=True)
+    away = np.cross(tang, NE)
+    mid, _ = carrier((R + O) / 2, np.zeros(nu))
+    away *= -np.sign(((mid - E) * away).sum(1, keepdims=True) + 1e-9)
+    P = np.zeros((nu, nv + 8, 3))
+    soft = np.clip(u / 0.10, 0.12, 1)[:, None]
+    for j, a in enumerate(np.linspace(0, np.pi, 8, endpoint=False)):
+        inner = -away * 0.012 * (j == 0)
+        P[:, j] = E + inner + away * r * soft * np.sin(a) * 0.9 + NE * (gap * soft * (1 - np.cos(a)) / 2 - 0.0035 * soft * (1 + np.cos(a)) / 2)
+    v = np.linspace(0, 1, nv)
+    blend = np.clip((u - 0.80) / 0.20, 0, 1)[:, None] ** 2
+    for j in range(nv):
+        q = R * (1 - v[j]) + O * v[j]
+        line_ = R[-1] * (1 - v[j]) + O[-1] * v[j]
+        q = q + blend * (T[j] - line_)
+        belly = 0.0035 * np.sin(np.pi * min(v[j] * 1.15, 1)) * soft[:, 0]
+        P[:, j + 8], _ = carrier(q, 0.0038 * soft[:, 0] + (gap - 0.0038) * soft[:, 0] * np.exp(-v[j] * 5) + belly)
+    # the row just past the turn is averaged so the roll meets the leaf softly
+    P[:, 8] = (P[:, 7] + P[:, 9]) / 2
+    w, f, uv = thick_sheet(P, t)
+    put(w, f, uv + 0.19, 2)
 
 
 # ── The pieces ───────────────────────────────────────────────────────────────
@@ -347,18 +404,16 @@ def tailored(h, fabric, hem_y, hem_x, chest, close_y, over, waist, lapel, button
         d = (gorge - brk) / np.linalg.norm(gorge - brk)
         n = np.array([d[1], -d[0]])
         for s in (1, -1):
-            belly = bez(brk + [0.004, 0.004], brk + [0.052, 0.085], peak - [0.004, 0.10], peak, 24)
-            out = np.r_[belly, line(peak, notch, 6)[1:], line(notch, gorge + n * 0.0012, 8)[1:],
-                        line(gorge + n * 0.0012, brk + n * 0.0012, 26)[1:-1]]
-            roll = lambda q: 0.0042 + 0.0075 * np.exp(-np.maximum((q - brk) @ n, 0) / 0.011)
-            lay(c, put, f'front{s:+d}', out, h * 0.62, 2, lift=roll)
+            belly = bez(brk + [0.010, 0.004], brk + [0.056, 0.085], peak - [0.004, 0.10], peak, 40)
+            lapel_leaf(c[f'front{s:+d}'], put, line(brk, gorge, 40), belly,
+                       np.r_[line(gorge, notch, 12), line(notch, peak, 8)[1:]])
         sp = np.array(nsp) + (np.array(tip) - nsp) * 0.26
         neck_leaf(c, put, np.r_[opening[:12][::-1]], bez(ctip, ctip + [0.012, 0.03], sp - [0.004, 0.02], sp, 12),
                   k['neck_b'][::-1], bez(sp * [1, 1], sp - [0.03, 0.012], (0.045, 1.496), (0, 1.494), 14),
                   [0.0, 0.016, 0.028, 0.031])
         for (bx, by) in buttons:
             p, m = c['front+1'](np.array([[bx, by]]), [0.0036])
-            put(*disc(p[0], m[0], btn_r, 0.0045), 6)
+            put(*disc(p[0], m[0], btn_r, 0.0045), 6, 'front+1', np.array([[bx, by]]))
         for pk in pockets:
             for s in pk.get('sides', (1, -1)):
                 lay(c, put, f'front{s:+d}', pk['q'], h * 0.7, 1, lift=pk.get('lift', 0.0036), dome=pk.get('dome', 0.0))
@@ -403,8 +458,10 @@ def overshirt(h=0.013):
     back = back_panel(g, k, hem_x, hem_y, (n_sh, n_ab, n_sd, n_nb), h)
     opening = bez(nsp, (0.078, 1.478), (0.046, 1.452), (-over, 1.448), 22)
     split_fronts(g, k, opening, hem_x, hem_y, over, (n_sh, n_ab, n_af, n_sd), h, back,
-                 dict(L=0.655, cuff=0.262, r=(0.073, 0.054), cap=0.105, ease=1.0))
-    g.buttons = [(0.0, y) for y in (1.340, 1.232, 1.124, 1.016, 0.908, 0.800)]
+                 dict(L=0.655, cuff=0.262, r=(0.073, 0.054), cap=0.136, ease=1.0))
+    studs = [(0.0, y) for y in (1.340, 1.232, 1.124, 1.016, 0.908, 0.800)]
+    # the placket is held between the studs too, so it lies flat
+    g.buttons = [(0.0, y) for y in np.arange(0.760, 1.345, 0.036)]
 
     def dress(c, X, N, w, put, h):
         lay(c, put, 'front+1', [(-over - 0.002, hem_y - 0.001), (0.022, hem_y - 0.001), (0.022, 1.449), (-over - 0.002, 1.446)], h * 0.7, 1, lift=0.0026)
@@ -416,12 +473,12 @@ def overshirt(h=0.013):
             lay(c, put, f, rounded(0.072, 1.128, 0.212, 1.292, 0.012), h * 0.7, 1, lift=0.003, dome=0.0030)
             lay(c, put, f, [(0.068, 1.268), (0.142, 1.246), (0.216, 1.268), (0.216, 1.314), (0.068, 1.314)], h * 0.7, 1, lift=0.0078)
             p, m = c[f](np.array([[0.142, 1.262]]), [0.0098])
-            put(*disc(p[0], m[0], 0.0075, 0.0032), 6)
+            put(*disc(p[0], m[0], 0.0075, 0.0032), 6, f, np.array([[0.142, 1.262]]))
             sl = c[f'sleeve{s:+d}']
             lay(c, put, f'sleeve{s:+d}', [(-0.118, -0.652), (0.118, -0.652), (0.121, -0.592), (-0.121, -0.592)], h * 0.7, 1, lift=0.0026)
-        for (bx, by) in g.buttons:
+        for (bx, by) in studs:
             p, m = c['front+1'](np.array([[bx, by]]), [0.0052])
-            put(*disc(p[0], m[0], 0.0085, 0.0036), 6)
+            put(*disc(p[0], m[0], 0.0085, 0.0036), 6, 'front+1', np.array([[bx, by]]))
         lay(c, put, 'back', [(-0.236, 1.392), (0.236, 1.392), (0.236, 1.399), (-0.236, 1.399)], h * 0.7, 1, lift=0.0016)
     g.dress = dress
     return g
@@ -438,8 +495,9 @@ def jacket(h=0.013):
     back = back_panel(g, k, hem_x, hem_y, (n_sh, n_ab, n_sd, n_nb), h)
     opening = bez(nsp, (0.080, 1.480), (0.046, 1.456), (-over, 1.452), 22)
     split_fronts(g, k, opening, hem_x, hem_y, over, (n_sh, n_ab, n_af, n_sd), h, back,
-                 dict(L=0.660, cuff=0.232, r=(0.080, 0.052), cap=0.080, ease=1.0))
-    g.buttons = [(0.0, y) for y in np.arange(0.80, 1.45, 0.045)]
+                 dict(L=0.630, cuff=0.250, r=(0.080, 0.052), cap=0.116, ease=1.0))
+    g.buttons = [(0.0, y) for y in np.r_[np.arange(0.80, 1.44, 0.036), 1.449]]
+    g.grip = 0.006
     top = g.panels
 
     def rest(flat, part, e):
@@ -448,8 +506,8 @@ def jacket(h=0.013):
         body = np.isin(part[e[:, 0]], [0] + [top.index(p) for p in g.fronts.values()])
         y = q[:, :, 1].mean(1)
         r = np.ones(len(e))
-        r[horiz & body & (y < hem_y + 0.030)] = 0.80
-        r[horiz & ~body & (y < -0.625)] = 0.72
+        r[horiz & body & (y < hem_y + 0.030)] = 0.90
+        r[horiz & ~body & (y < -0.598)] = 0.84
         return r
     g.rest = rest
 
@@ -462,13 +520,13 @@ def jacket(h=0.013):
             lay(c, put, f, strip(line((0.026, 1.372), (0.272, 1.352), 14), 0.013, h), h * 0.6, 4, lift=0.0012)
             lay(c, put, f, strip(k['arm_f'][2:-2] - [0.010, 0], 0.012, h), h * 0.6, 4, lift=0.0012)
             lay(c, put, 'back', strip((k['arm_b'][2:-2] - [0.010, 0]) * [s, 1], 0.012, h), h * 0.6, 4, lift=0.0012)
-            lay(c, put, f'sleeve{s:+d}', [(-0.112, -0.655), (0.112, -0.655), (0.116, -0.622), (-0.116, -0.622)], h * 0.6, 1, lift=0.0022)
+            lay(c, put, f'sleeve{s:+d}', [(-0.121, -0.625), (0.121, -0.625), (0.125, -0.592), (-0.125, -0.592)], h * 0.6, 1, lift=0.0022)
         lay(c, put, 'back', strip(line((-0.268, 1.352), (0.268, 1.352), 30), 0.013, h), h * 0.6, 4, lift=0.0012)
     g.dress = dress
     return g
 
 
-def ribbed(g, k, hem_y, L, hem=0.055, cuff=0.060, s_hem=0.80, s_cuff=0.70):
+def ribbed(g, k, hem_y, L, hem=0.055, cuff=0.060, s_hem=0.94, s_cuff=0.90):
     def zone(flat, part):
         body = part < 2
         return np.where(body, flat[:, 1] < hem_y + hem, flat[:, 1] < -L + cuff), body
@@ -481,33 +539,34 @@ def ribbed(g, k, hem_y, L, hem=0.055, cuff=0.060, s_hem=0.80, s_cuff=0.70):
         return np.where(m, np.where(body[e[:, 0]], s_hem, s_cuff), 1.0)
     g.rest = rest
     g.rib = lambda flat, part: zone(flat, part)[0]
+    g.grip = 0.008
 
 
 def knit(h=0.013):
     g = Garment()
     g.fabric = 'merino'
     nsp, tip = (0.092, 1.532), (0.258, 1.478)
-    hem_y, hem_x, L = 0.800, 0.296, 0.660
+    hem_y, hem_x, L = 0.800, 0.292, 0.625
     k = bodice(nsp, tip, (0.300, 1.232), (hem_x, hem_y), 1.514, 0.006, 0.016)
     neck_f = bez((0, 1.432), (0.052, 1.432), (0.090, 1.466), nsp, 24)
     n_sh, n_ab, n_af, n_sd, n_nb = nets(k, h, 'shoulder', 'arm_b', 'arm_f', 'side', 'neck_b')
     n_nf = int(round(length(neck_f) / h)) + 1
     back = back_panel(g, k, hem_x, hem_y, (n_sh, n_ab, n_sd, n_nb), h, lift=0.004)
     full_front(g, k, neck_f, hem_x, hem_y, (n_sh, n_ab, n_af, n_sd, n_nf), h, back,
-               dict(L=L, cuff=0.236, r=(0.076, 0.052), cap=0.095, ease=1.0))
+               dict(L=L, cuff=0.226, r=(0.076, 0.052), cap=0.128, ease=1.0))
     ribbed(g, k, hem_y, L)
-    g.dress = lambda c, X, N, w, put, h: neck_band(c, put, neck_f, k['neck_b'][::-1], (0.013, 0.013), t=0.0066, lean=0.05, roll=0.0085, kind=3)
+    g.dress = lambda c, X, N, w, put, h: neck_band(c, put, neck_f, k['neck_b'][::-1], (0.012, 0.012), t=0.0060, lean=0.45, roll=0.0066, kind=3)
     return g
 
 
-HEAD = np.array([0.0, 1.700, 0.030])
+HEAD = np.array([0.0, 1.704, 0.012])
 
 
 def head_sdf(p):
-    d = body_sdf(p)
-    q = (p - HEAD) / np.array([0.079, 0.122, 0.100])
+    d = core_sdf(p)
+    q = (p - HEAD) / np.array([0.104, 0.140, 0.122])
     r = np.linalg.norm(q, axis=-1)
-    return smin(d, (r - 1) * 0.079, 0.03)
+    return smin(d, (r - 1) * 0.104, 0.05)
 
 
 def hoodie(h=0.013):
@@ -515,14 +574,14 @@ def hoodie(h=0.013):
     g.fabric = 'fleece'
     g.body = head_sdf
     nsp, tip = (0.092, 1.532), (0.264, 1.476)
-    hem_y, hem_x, L = 0.780, 0.300, 0.665
+    hem_y, hem_x, L = 0.780, 0.298, 0.628
     k = bodice(nsp, tip, (0.306, 1.222), (hem_x, hem_y), 1.512, 0.006, 0.016)
     neck_f = bez((0, 1.446), (0.052, 1.446), (0.090, 1.474), nsp, 24)
     n_sh, n_ab, n_af, n_sd, n_nb = nets(k, h, 'shoulder', 'arm_b', 'arm_f', 'side', 'neck_b')
     n_nf = int(round(length(neck_f) / h)) + 1
     back = back_panel(g, k, hem_x, hem_y, (n_sh, n_ab, n_sd, n_nb), h, lift=0.004)
     front = full_front(g, k, neck_f, hem_x, hem_y, (n_sh, n_ab, n_af, n_sd, n_nf), h, back,
-                       dict(L=L, cuff=0.242, r=(0.078, 0.053), cap=0.095, ease=1.0))
+                       dict(L=L, cuff=0.232, r=(0.078, 0.053), cap=0.128, ease=1.0))
     ribbed(g, k, hem_y, L)
     # Hood: a side view of the head, twice, joined over the crown.
     Lf, Lb = length(neck_f), length(k['neck_b'])
@@ -530,8 +589,8 @@ def hoodie(h=0.013):
     neck *= (Lf + Lb) / length(neck)
     E = neck[-1]
     face = bez((0, 0), (-0.012, 0.11), (-0.010, 0.24), (0.018, 0.345), 30)
-    crown = bez((0.018, 0.345), (0.13, 0.372), (0.262, 0.325), (0.274, 0.190), 40)
-    crown = np.r_[crown, bez((0.274, 0.190), (0.278, 0.12), (E[0] + 0.006, E[1] + 0.06), E, 20)[1:]]
+    crown = bez((0.018, 0.345), (0.12, 0.368), (0.250, 0.330), (0.262, 0.200), 40)
+    crown = np.r_[crown, bez((0.262, 0.200), (0.266, 0.12), (E[0] + 0.006, E[1] + 0.06), E, 20)[1:]]
     cut = np.searchsorted(np.r_[0, np.cumsum(np.linalg.norm(np.diff(neck, axis=0), axis=1))], Lf)
     n_cr = int(round(length(crown) / h)) + 1
     hoods = {}
@@ -548,6 +607,7 @@ def hoodie(h=0.013):
         g.sew(p, 'neckF', front, 'neck' + S, flip=s < 0)
         g.sew(p, 'neckB', back, 'neck' + S, flip=s < 0)
     g.sew(hoods[1], 'crown', hoods[-1], 'crown')
+    g.stiff = lambda flat, part: np.where(part >= g.panels.index(hoods[1]), 3.6, 1.0)
 
     def dress(c, X, N, w, put, h):
         pk = np.array([(-0.150, 0.842), (0.150, 0.842), (0.150, 0.910), (0.096, 1.032), (-0.096, 1.032), (-0.150, 0.910)])
