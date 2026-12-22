@@ -287,7 +287,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             </Reveal>
           </h2>
           <p className="mt-5 max-w-[30rem] text-balance text-[1.05rem] leading-relaxed text-mute md:mt-6">
-            <span className="inline-block">One dense, one ribbed, one waxed.</span>{' '}
+            <span className="inline-block">One dense, one knitted, one waxed.</span>{' '}
             <span className="inline-block">All cut on the Cape Town to Tokyo axis.</span>
           </p>
         </div>

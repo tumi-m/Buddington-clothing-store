@@ -75,10 +75,10 @@ export function moodFor(weather: Weather, time: DayNight): Mood {
 /** Toward the low sun: camera left and behind the garment. */
 export const SUN_DIR = new THREE.Vector3(-0.62, 0.3, -0.72).normalize()
 
-/** The same sun as the garment sees it, brought round to the side: raking light
- *  finds the folds, and the shadow falls behind and to the right, where the
- *  picture has room for all of it. */
-export const KEY_DIR = new THREE.Vector3(-0.73, 0.55, 0.25).normalize()
+/** The same sun as the garment sees it, brought round to the side and a little in
+ *  front: raking light finds the folds, and the shadow falls to the right across
+ *  open ground, from feet the camera can see the place of. */
+export const KEY_DIR = new THREE.Vector3(-0.69, 0.56, 0.44).normalize()
 
 export const moodUniforms = {
   uSunDir: { value: SUN_DIR.clone() },

@@ -24,17 +24,18 @@ export const REST_FOV = 30
  *  on the garment itself where there is not. */
 export function restTarget(aspect: number): [number, number, number] {
   const k = breadth(aspect)
-  return [0.02 + 0.08 * k, 0.98 - 0.01 * k, 0]
+  return [0.02 + 0.08 * k, 0.98 - 0.055 * k, 0]
 }
 /** Radians to the right of dead ahead. A tall picture looks from the left, so
  *  that the machine shows behind the garment's shoulder. */
 const restAngle = (aspect: number) => -0.28 + 0.355 * breadth(aspect)
 const LINGER = 0.34
 
-/** Far enough back that both sleeves fit, on a phone as well. */
+/** Far enough back that both sleeves fit, on a phone as well, and that the frame
+ *  holds the ground the shadow starts from. */
 export function restDistance(aspect: number): number {
   const half = Math.tan(THREE.MathUtils.degToRad(REST_FOV / 2))
-  return Math.max(3.45, 0.62 / (half * aspect))
+  return Math.max(3.62, 0.62 / (half * aspect))
 }
 
 export function restPosition(aspect: number): THREE.Vector3 {

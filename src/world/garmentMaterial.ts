@@ -180,7 +180,11 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture, print
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncut(vRest);')
       .replace('#include <color_fragment>', `
         int kind = int(vKind + .5);
-        bool inside = !gl_FrontFacing && kind == 0;
+        // Seen edge on, a triangle is thinner than the grid it is drawn on and which
+        // way it faces is a toss-up: taken at its word it puts a dashed line of
+        // lining round every sleeve. The smooth normal has to agree.
+        bool away = !gl_FrontFacing && dot(normalize(vNormal), normalize(vViewPosition)) < -.04;
+        bool inside = away && kind == 0;
         float occ = inside ? vData.y : vData.x;
         occ = mix(occ, max(occ, .82), smoothstep(.15, .7, vBare));
         float seam = vData.z * .064, hem = vData.w * .064;
@@ -209,14 +213,17 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture, print
         // where it is not.
         float grain = .62 * cutNoise(vRest * 19.) + .38 * cutNoise(vRest * 61.);
         float flake = .5 * cutNoise(vRest * 170.) + .5 * cutNoise(vRest * 390.);
-        float lie = inside ? 0. : smoothstep(0., .16, uSnow * (vUp * .95 + .04 + .26 * grain) - .30 - .42 * flake);
-        tone = mix(tone, vec3(.84, .88, .93), lie);
+        float deep = inside ? 0. : uSnow * (vUp * .95 + .04 + .26 * grain) - .30;
+        float lie = smoothstep(-.02, .34, deep - .30 * flake);
+        // Thin at its edge, so the cloth shows through it, and blue in its own shade.
+        tone = mix(tone, mix(vec3(.52, .60, .72), vec3(.84, .88, .93), smoothstep(.15, .75, lie)), lie * lie * (3. - 2. * lie) * .5 + lie * .5);
         diffuseColor.rgb = tone;`)
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = kind == 6 ? .32 : inside ? .52 : kind == 7 ? .8 : roughness;
         roughnessFactor = mix(roughnessFactor, max(.26, roughness - .5), soak * .85);
         roughnessFactor = mix(roughnessFactor, .08, bead);
         roughnessFactor = mix(roughnessFactor, .85, lie);`)
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'away ? - 1.0 : 1.0'))
       // Lining is a flat satin, whatever the cloth outside it is.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (inside ? .10 : 1.);'))
       .replace('#include <aomap_fragment>', `

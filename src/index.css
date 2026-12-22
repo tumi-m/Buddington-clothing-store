@@ -672,6 +672,8 @@ input[type="range"]::-moz-range-thumb {
 }
 .strips:focus-visible,
 .strips.is-whole { --shut: 0; }
+/* Down slowly enough to be watched; up again at once. */
+.strips-arrive:not(.is-whole) { transition-duration: 620ms; }
 @media (hover: hover) {
   .strips:hover { --shut: 0; }
 }

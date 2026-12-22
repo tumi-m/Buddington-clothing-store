@@ -4,10 +4,11 @@
 // the outline breaks exactly where something would look for it. The strips are
 // the page's, not the garment's, and the page says so. Rest on a piece (hover,
 // focus or tap), or press "See it whole" under it, and the strips close up.
-// The strips crowd together at the middle of each field, where the garment is.
+// The first piece arrives whole, for as long as it takes to see what it is, and
+// then the strips come down over it. The strips crowd together at the middle of each field, where the garment is.
 // The page ends as it began, in letters cut by strips, on its way outside.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { GHOST_PIECES, formatPrice, type GhostPiece } from '../data/products'
 import { useCart } from '../cart/CartContext'
@@ -42,19 +43,38 @@ interface StripsProps {
   strips: number
   crowd?: number
   className?: string
+  /** Shown whole for a moment before the strips come down. */
+  arrives?: boolean
   /** Drawn in both tones, so it is cut by the strips along with the garment. */
   children?: ReactNode
 }
 
-function Strips({ piece, whole, onToggle, strips, crowd = 0.7, className = '', children }: StripsProps) {
+/** How long the first piece is seen in one piece, once there is a picture of it. */
+const SEEN_MS = 1100
+
+function Strips({ piece, whole, onToggle, strips, crowd = 0.7, className = '', arrives = false, children }: StripsProps) {
+  const root = useRef<HTMLButtonElement>(null)
+  // Under reduced motion the strips are simply there.
+  const [arriving, setArriving] = useState(() => arrives && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    if (!arriving) return
+    let timer = 0
+    let gone = false
+    const seen = () => { if (!gone) timer = window.setTimeout(() => setArriving(false), SEEN_MS) }
+    const img = root.current?.querySelector('img')
+    if (img) img.decode().then(seen, seen)
+    else seen()
+    return () => { gone = true; window.clearTimeout(timer) }
+  }, [arriving])
   const mask = useMemo(() => stripMask(strips, crowd), [strips, crowd])
   return (
     <button
+      ref={root}
       type="button"
       aria-pressed={whole}
       aria-label={`Show ${piece.name} whole`}
       onClick={onToggle}
-      className={`strips ring-in relative block w-full overflow-hidden bg-paper text-left ${whole ? 'is-whole' : ''} ${className}`}
+      className={`strips ring-in relative block w-full overflow-hidden bg-paper text-left ${whole || arriving ? 'is-whole' : ''} ${arrives ? 'strips-arrive' : ''} ${className}`}
     >
       <span className="absolute inset-0 block text-ink">
         {children}
@@ -142,7 +162,7 @@ function Piece({ piece, wide, ...field }: Omit<StripsProps, 'whole' | 'onToggle'
  * the other pages end on. Reaching for the button closes them.
  */
 function Ending({ piece, onTry }: { piece: GhostPiece; onTry: () => void }) {
-  const mask = useMemo(() => stripMask(7, -0.45), [])
+  const mask = useMemo(() => stripMask(7, -0.2), [])
   const words = <span className="ghost-end"><span>Now</span><span>move.</span></span>
   return (
     <section aria-label="Now move" className="ends bg-accent-deep text-white">
@@ -185,7 +205,7 @@ export function GhostCapsule({ onViewInElements }: GhostCapsuleProps) {
       <h1 className="sr-only">Ghost // A41</h1>
 
       {/* The picture and its ticket fill the first screen between them. */}
-      <Piece piece={shell} wide strips={11} crowd={0.8} className="h-[calc(100svh-4rem-8.8rem)] min-h-[26rem] md:h-[calc(100svh-4rem-6.1rem)]">
+      <Piece piece={shell} wide arrives strips={11} crowd={0.8} className="h-[calc(100svh-4rem-8.8rem)] min-h-[26rem] md:h-[calc(100svh-4rem-6.1rem)]">
         <span aria-hidden="true" className="ghost-title">Ghost</span>
       </Piece>
 

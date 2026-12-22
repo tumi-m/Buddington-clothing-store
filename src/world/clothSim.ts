@@ -36,20 +36,23 @@ export interface ClothSpec {
   weight: number
   /** 0 limp .. 1 stiff */
   body: number
+  /** 0 .. 1: how firmly a cord or a rib gathers the hem and cuffs to the wearer. */
+  cord?: number
 }
 
 const SUBSTEPS = 5
 const GRAVITY = 9.81
 const NEAR = 3 // capsules considered per point
-// Below the hip, where cloth hangs clear of the wearer:
 // Cloth on a wearer is not a sail: it leaks, it is held at the neck, and the body
 // parts the stream before it arrives. It feels this much of the air going by.
 const FELT = 0.435
+// Below the hip, where cloth hangs clear of the wearer:
 const SPILL = 1 // how much harder it is thrown about at gale
 const STREAM = 0.9 // how strongly the lee side is drawn out downwind
 const HEM_SLACK = 0.14 // metres further it may travel before the rest holds it back
 const HEM_EASE = 0.3 // how much less it wants to hang straight
 const BATTEN = 0.4 // how much a run of cloth resists curling up, times its body squared
+const CORD = 0.03 // share of the way back to the wearer that a full cord pulls, each substep
 const TUCK = 0.018 // metres that covered cloth is drawn in
 
 export class ClothSim {
@@ -91,6 +94,8 @@ export class ClothSim {
   private readonly ringStart: Uint32Array
   private readonly ringC: Float32Array
   private readonly frame0: Float32Array
+  /** How firmly each point is gathered in. */
+  private readonly cord: Float32Array
   private readonly invMass: number
   /** Heavy cloth flaps slowly. */
   private readonly beat: number
@@ -110,6 +115,18 @@ export class ClothSim {
     this.pairs = asset.pairs
     this.arm = new Float32Array(n)
     for (let i = 0; i < n; i++) this.arm[i] = this.rest[i * 3 + 1] > 0.86 ? Math.min(1, Math.max(0, (Math.abs(this.rest[i * 3]) - 0.19) / 0.05)) : 0
+    this.cord = new Float32Array(n)
+    if (spec.cord) {
+      const ends = [Infinity, Infinity]
+      for (let i = 0; i < n; i++) {
+        const k = this.arm[i] < 0.5 ? 0 : 1
+        ends[k] = Math.min(ends[k], this.rest[i * 3 + 1])
+      }
+      for (let i = 0; i < n; i++) {
+        const up = this.rest[i * 3 + 1] - ends[this.arm[i] < 0.5 ? 0 : 1]
+        this.cord[i] = CORD * spec.cord * Math.min(1, Math.max(0, (0.1 - up) / 0.06))
+      }
+    }
     this.loose = new Float32Array(this.tris.length / 3)
     for (let t = 0; t < this.tris.length; t += 3) {
       const [i, j, k] = [this.tris[t] * 3, this.tris[t + 1] * 3, this.tris[t + 2] * 3]
@@ -501,7 +518,7 @@ export class ClothSim {
 
   /** Pendulum pull back to the hanging shape, and the neck that carries it. */
   private settle(h: number) {
-    const { p, rest, hold, n } = this
+    const { p, rest, hold, cord, n } = this
     for (let i = 0; i < n; i++) {
       const k = i * 3
       const dx = rest[k] - p[k], dy = rest[k + 1] - p[k + 1], dz = rest[k + 2] - p[k + 2]
@@ -511,7 +528,7 @@ export class ClothSim {
       // A hem has the most to give, and at gale it takes it.
       const hem = Math.min(1, Math.max(0, (1.0 - rest[k + 1]) * 2.6)) * (1 - this.arm[i])
       const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16 - HEM_SLACK * hem + 0.08 * this.arm[i]) * (26 - 14 * hem + 40 * this.arm[i])
-      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 - HEM_EASE * hem + 0.8 * this.arm[i] + far)) + hold[i] * 0.4
+      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 - HEM_EASE * hem + 0.8 * this.arm[i] + far)) + hold[i] * 0.4 + cord[i]
       p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
     }
   }

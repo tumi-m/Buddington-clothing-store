@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { Fauna, HERD } from './Fauna'
 import { Guard } from './Guard'
 import { skyDrift } from './SkyDome'
-import { moodUniforms } from '../world/mood'
+import { KEY_DIR, moodUniforms } from '../world/mood'
 import { persist } from '../world/persist'
 import { LAND_GLSL, SKY_GLSL, SKY_UNIFORMS_GLSL } from '../world/sky.glsl'
 import { groundAt, seeded, shoreZ, TERRAIN_GLSL, WATER } from '../world/terrain'
@@ -47,6 +47,23 @@ const COVER = /* glsl */ `
     // What stands on the ground darkens it close to, whatever the sky does.
     vec2 c = (p - uBlow.xy) / .30;
     return (.80 * exp(-dot(a, a)) + .62 * exp(-dot(b, b))) * (1. - .58 * uCloud * uCloud) + .26 * uCloud * uCloud * exp(-dot(c, c));
+  }
+  uniform float uSunPower;
+  /** Nobody is in the clothes, but somebody casts the shadow: feet, legs, back,
+   *  head. The garment throws its own, and this joins it to the ground. At a
+   *  height above the ground, \`up\`, the same shadow is met earlier. */
+  float wearerAt(vec2 p, float up) {
+    vec2 fall = vec2(${(-KEY_DIR.x / KEY_DIR.y).toFixed(4)}, ${(-KEY_DIR.z / KEY_DIR.y).toFixed(4)});
+    p += fall * up;
+    float l = length(fall), h = dot(p, fall) / (l * l), s = abs(dot(p, vec2(-fall.y, fall.x)) / l);
+    float w = mix(.125, .060, smoothstep(.02, .11, h));
+    w = mix(w, .092, smoothstep(.12, .80, h));
+    w = mix(w, .130, smoothstep(.80, 1.10, h));
+    w = mix(w, .052, smoothstep(1.40, 1.51, h));
+    float skull = 1. - pow((h - 1.645) / .125, 2.);
+    w = max(w * step(h, 1.60), .098 * sqrt(max(skull, 0.)));
+    float soft = .007 + .017 * max(h, 0.);
+    return (1. - smoothstep(w - soft, w + soft, s)) * smoothstep(-.10, -.05, h) * step(.001, w) * smoothstep(3., 9., uSunPower);
   }`
 
 export function Nature({ quality }: NatureProps) {
@@ -111,7 +128,7 @@ function Ground() {
     g.computeVertexNormals()
     const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95, normalScale: new THREE.Vector2(0.9, 0.9) })
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow, uCloud: moodUniforms.uCloud })
+      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow, uCloud: moodUniforms.uCloud, uSunPower: moodUniforms.uSunPower })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;')
@@ -125,8 +142,8 @@ function Ground() {
         .replace('#include <aomap_fragment>', `float cover = coverAt(vAt.xz);
           // The sky is not all it reflects: low down there are reeds in the way.
           vec3 back = reflect(normalize(vAt - cameraPosition), normalize((vec4(normal, 0.) * viewMatrix).xyz));
-          float reeds = .10 + .16 * n2(vec2(atan(back.x, back.z) * 9., 3.)) + .07 * n2(vec2(atan(back.x, back.z) * 41., 7.));
-          reflectedLight.indirectSpecular *= mix(1., mix(.20, .60, smoothstep(reeds - .05, reeds + .06, back.y)), smoothstep(0., .5, pool)); reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= 1. - .82 * cover;`)
+          float reeds = .12 + .15 * n2(vec2(atan(back.x, back.z) * 5., 3.)) + .05 * n2(vec2(atan(back.x, back.z) * 17., 7.));
+          reflectedLight.indirectSpecular *= mix(1., mix(.20, .60, smoothstep(reeds - .11, reeds + .13, back.y)), smoothstep(0., .5, pool)); reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= (1. - .82 * cover) * (1. - .96 * wearerAt(vAt.xz, 0.));`)
         .replace('#include <map_fragment>', `
           // A second, larger, turned copy hides the tile.
           vec2 turned = mat2(.83, .56, -.56, .83) * vMapUv * 0.37 + 0.31;
@@ -209,11 +226,11 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
     const m = new THREE.MeshStandardMaterial({ map: blade, side: THREE.DoubleSide, roughness: 0.62, alphaTest: 0.35 })
     m.defines = { ...m.defines, USE_UV: '' }
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow, uCloud: moodUniforms.uCloud })
+      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow, uCloud: moodUniforms.uCloud, uSunPower: moodUniforms.uSunPower })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 aAt;
-          varying float vThrough; varying float vT; varying vec3 vTint; varying float vCover;
+          varying float vThrough; varying float vT; varying vec3 vTint; varying float vCover; varying float vWearer;
           uniform float uSnow;
           ${WIND_GLSL}
           ${COVER}
@@ -239,7 +256,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           ht *= mix(.38, 1., ring) * mix(.16, 1., tread);
           // And between them and the machine, where the crew has been to and fro
           // all day: worn short, so the shadow has something to lie on.
-          float worn = length((base - vec2(1.05, -.22)) / vec2(1.60, .88)) + .28 * (nn(base * 2.6 + 21.) - .5);
+          float worn = length((base - vec2(.98, -.46)) / vec2(1.55, .95)) + .28 * (nn(base * 2.6 + 21.) - .5);
           ht *= mix(.26, 1., smoothstep(.55, 1.12, worn));
           ht *= mix(1., .42, exp(-pow(length((base - uBlow.xy) / .75), 4.)));
           float edge = max(abs(base.x), abs(base.y)) / ${(span / 2).toFixed(1)};
@@ -264,6 +281,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           vec3 bladeN = normalize(cross(vec3(face.x, 0., face.y), along));
           vT = t;
           vCover = coverAt(base);
+          vWearer = wearerAt(bladePos.xz, bladePos.y);
           vThrough = smoothstep(.05, .7, t);
           float dry = smoothstep(.62, .98, big * .72 + r2 * .42);
           vTint = mix(mix(vec3(.34, .60, .24), vec3(.62, .86, .34), cl2), vec3(1.10, .93, .56), dry) * mix(.62, 1.10, cl);
@@ -272,7 +290,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(bladeN * sign(dot(bladeN, cameraPosition - bladePos)), vec3(0., 1., 0.), .55));')
         .replace('#include <begin_vertex>', 'vec3 transformed = bladePos;')
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vTint; varying float vCover;')
+        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vTint; varying float vCover; varying float vWearer;')
         .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
         .replace('#include <map_fragment>', `
           #include <map_fragment>
@@ -282,7 +300,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, uWet);')
         // Both faces of a blade are lit by the same soft normal.
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35 + .4 * uSnow, 1., vT) * (1. - vCover);\nreflectedLight.directDiffuse *= 1. - .82 * vCover;\nreflectedLight.indirectSpecular *= vT * .6 * (1. - vCover);')
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35 + .4 * uSnow, 1., vT) * (1. - vCover);\nreflectedLight.directDiffuse *= (1. - .82 * vCover) * (1. - .96 * vWearer);\nreflectedLight.indirectSpecular *= vT * .6 * (1. - vCover);')
     }
     // Two sowings, two programs: three compares the source of the function
     // above, which reads the same for both.

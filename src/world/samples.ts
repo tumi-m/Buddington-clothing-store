@@ -32,7 +32,7 @@ const SAMPLES: Record<string, Sample> = {
     roughness: 0.92, sheen: 0.9, heather: 0.34,
   },
   'void-jacket': {
-    file: 'void-jacket', weave: 'shell', cloth: { weight: 0.24, body: 0.42 },
+    file: 'void-jacket', weave: 'shell', cloth: { weight: 0.24, body: 0.42, cord: 1 },
     outer: '#33363b', lining: '#777a7c', trim: '#2a2c30', rib: '#222428', tape: '#5a5f66', metal: '#15161a',
     roughness: 0.46, sheen: 0.1, heather: 0.08,
   },
@@ -57,12 +57,12 @@ const SAMPLES: Record<string, Sample> = {
     roughness: 0.58, sheen: 0.12, heather: 0.22,
   },
   'ghost-01': {
-    file: 'void-jacket', weave: 'shell', cloth: { weight: 0.22, body: 0.4 },
+    file: 'void-jacket', weave: 'shell', cloth: { weight: 0.22, body: 0.4, cord: 1 },
     outer: '#ffffff', lining: '#2a2b2e', trim: '#ffffff', rib: '#ffffff', tape: '#101114', metal: '#0c0c0e',
     roughness: 0.55, sheen: 0.05, heather: 0.06, dazzle: true,
   },
   'ghost-02': {
-    file: 'phantom-hood', weave: 'fleece', cloth: { weight: 0.42, body: 0.4 },
+    file: 'phantom-hood', weave: 'fleece', cloth: { weight: 0.42, body: 0.4, cord: 0.5 },
     outer: '#ffffff', lining: '#1d1e21', trim: '#ffffff', rib: '#ffffff', tape: '#101114', metal: '#0c0c0e',
     roughness: 0.9, sheen: 0.3, heather: 0.2, dazzle: true,
   },

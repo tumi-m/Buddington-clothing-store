@@ -41,8 +41,9 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
 
 ## Light and value
 
-- Default: low sun after a cleared front, from camera left and behind, so cloth
-  is rim-lit and grass is translucent. Fill is the sky, cool. Ratio about 4:1.
+- Default: low sun after a cleared front, from camera left. What is seen of the sky
+  puts it behind the garment, so grass is translucent; what casts the shadows stands
+  a little in front, so that they fall where the camera can see where they start. Fill is the sky, cool. Ratio about 4:1.
 - Atmosphere does the depth: near ground carries full contrast, the far shore
   half, the mountain a third. Nothing in the distance may be as dark as the
   garment's own shadow.
@@ -58,11 +59,15 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
 - Grass varies in height, hue, lean and density by clump. Tips are lighter.
 - Water reflects the actual sky and mountain, breaks up near the bank, and darkens
   looking down.
+- Nobody is in the clothes, but somebody casts the shadow: head, legs and all. It is
+  what says the garment is worn and not hung.
 - Ground contact everywhere: the garment casts a real shadow, legs sit in grass,
   and lying snow takes in whatever stands in it.
 - Standing water is still and broad with a few rings on it. Fine sparkle is frost.
 - Rain and snow cloud comes down over the summit. No outline is ruled on the sky.
 - Under rain cloud a silk lights the garment. A black jacket is not a hole.
+- A turned edge shows its outer cloth. Lining is seen only by looking into the piece.
+- A hem on a cord stays gathered to the wearer; a cut hem goes where the wind goes.
 
 ## Motion
 
