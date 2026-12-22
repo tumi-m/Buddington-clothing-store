@@ -27,8 +27,7 @@ export const SKY_GLSL = /* glsl */ `
   float cloudField(vec2 p, float drift) {
     vec2 q = p + vec2(-drift, drift * 0.25);
     vec2 warp = vec2(fbm(q * 0.7 + 4.1), fbm(q * 0.7 + 9.3)) - 0.5;
-    // stretched along the wind, as cloud over a coast is
-    return fbm(q * vec2(0.62, 1.15) + warp * 1.1);
+    return fbm(q * vec2(0.92, 1.05) + warp * 1.5);
   }
   vec3 clearSky(vec3 d) {
     float h = max(d.y, 0.0);
@@ -54,7 +53,7 @@ export const SKY_GLSL = /* glsl */ `
       c += uStars * smoothstep(0.90, 1.0, r) * smoothstep(0.075, 0.0, length(o)) * tw * vec3(0.85, 0.92, 1.0) * (0.25 + 1.4 * fract(r * 57.0)) * smoothstep(0.02, 0.25, d.y);
     }
     if (d.y > 0.004) {
-      vec2 p = d.xz / (d.y + 0.10) * 0.72;
+      vec2 p = d.xz / (d.y + 0.15) * 0.92;
       float n = cloudField(p, drift);
       float edge = mix(0.72, 0.20, uCloud);
       float a = smoothstep(edge, edge + mix(0.20, 0.32, uCloud), n);

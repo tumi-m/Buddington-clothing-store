@@ -41,8 +41,8 @@ export function Nature({ quality }: NatureProps) {
       <NearBank />
       <Suspense fallback={null}>
         <Ground />
-        <Grass count={quality === 'high' ? 15000 : 7000} span={11.5} />
-        <Grass count={quality === 'high' ? 24000 : 9000} span={44} coarse />
+        <Grass count={quality === 'high' ? 13500 : 5200} span={quality === 'high' ? 11.5 : 9.5} />
+        <Grass count={quality === 'high' ? 21000 : 7500} span={44} coarse />
         <Flora quality={quality} />
       </Suspense>
       <Fauna />
@@ -114,9 +114,9 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
   const { geometry, material } = useMemo(() => {
     blade.colorSpace = THREE.SRGBColorSpace
     blade.anisotropy = 4
-    // One instance is a tuft: seven blades that share a root and little else.
-    const SEG = coarse ? 2 : 4
-    const TUFT = 7
+    // One instance is a tuft of blades that share a root and little else.
+    const SEG = coarse ? 2 : 3
+    const TUFT = coarse ? 5 : 7
     const pos: number[] = []
     const idx: number[] = []
     for (let k = 0; k < TUFT; k++) {
@@ -188,7 +188,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           vec2 bd = bend / max(b, 1e-4);
           float th = min(b, 1.45) * t;
           vec3 spine = vec3(bd.x * ht * t * sin(th * .72), ht * t * cos(th * .72), bd.y * ht * t * sin(th * .72));
-          float w = ${coarse ? '.0080' : '.0031'} * (.75 + .6 * r3);
+          float w = ${coarse ? '.0100' : '.0031'} * (.75 + .6 * r3);
           vec3 bladePos = vec3(base.x, y0 - .012, base.y) + spine + vec3(face.x, 0., face.y) * position.x * w;
           vec3 along = normalize(vec3(bd.x * sin(th), cos(th), bd.y * sin(th)));
           vec3 bladeN = normalize(cross(vec3(face.x, 0., face.y), along));

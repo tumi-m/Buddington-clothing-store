@@ -58,6 +58,8 @@ export function Scene(p: SceneProps) {
     fog.color.copy(live.haze).multiplyScalar(live.skyPower)
     fog.density = live.fog
     gl.toneMappingExposure = live.exposure
+    // Under cloud the whole sky is the lamp, not one corner of it.
+    scene.environmentIntensity = 1 + 1.15 * live.cloud * live.cloud
     const over = 1 - 0.88 * live.cloud * live.cloud
     if (sun.current) {
       sun.current.color.copy(live.sun)
@@ -96,7 +98,7 @@ export function Scene(p: SceneProps) {
         penumbra={1}
         decay={2}
         distance={14}
-        color="#ffd2a1"
+        color="#ffe2c4"
         intensity={0}
       />
       <Nature quality={p.quality} />

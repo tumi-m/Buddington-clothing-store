@@ -15,6 +15,9 @@ const COMMON_VERTEX = /* glsl */ `
   uniform vec3 uBox;
   uniform float uAmount;
   varying float vA; varying vec2 vQ;
+  // The box travels with the lens and sits in front of it, so every drop
+  // drawn is a drop that can be seen.
+  vec3 ahead(float d) { return cameraPosition - vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * d; }
   vec3 wrap(vec3 at, vec3 c) { return mod(at - c + uBox * .5, uBox) - uBox * .5 + c; }
 `
 
@@ -34,6 +37,7 @@ function field(vertex: string, fragment: string, box: [number, number, number]) 
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    side: THREE.DoubleSide,
     uniforms: {
       uFall: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(...box) }, uAmount: { value: 0 },
       uVel: { value: new THREE.Vector3() }, uHaze: moodUniforms.uHaze, uSun: moodUniforms.uSun, uSkyPower: moodUniforms.uSkyPower,
@@ -50,13 +54,13 @@ const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n
 export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
   const share = quality === 'high' ? 1 : 0.45
   const set = useMemo(() => {
-    const rain = new THREE.Mesh(streaks(Math.round(5200 * share), 3), field(/* glsl */ `
+    const rain = new THREE.Mesh(streaks(Math.round(8000 * share), 3), field(/* glsl */ `
       uniform vec3 uVel; uniform float uPx;
       void main() {
-        vec3 c = cameraPosition + vec3(0., .4, -3.2);
+        vec3 c = ahead(3.7);
         vec3 at = wrap(aSeed.xyz * uBox + uFall * (.88 + .24 * aSeed.w), c);
         vec3 dir = normalize(uVel);
-        float len = .22 + .30 * aSeed.w;
+        float len = .26 + .42 * aSeed.w;
         vec3 p = at + dir * position.y * len;
         vec3 side = normalize(cross(dir, p - cameraPosition));
         float d = distance(at, cameraPosition);
@@ -64,13 +68,13 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
         float w = max(.0011, d * uPx * .62);
         p += side * position.x * w;
         vQ = vec2(position.x, position.y);
-        vA = uAmount * .40 * (.0011 / w * .75 + .25) * smoothstep(.35, 1.1, d) * smoothstep(uBox.z * .55, uBox.z * .25, d) * step(-.05, at.y);
+        vA = uAmount * mix(.16, .62, aSeed.x * aSeed.x) * (.0011 / w * .7 + .3) * smoothstep(.35, 1.1, d) * (1. - smoothstep(4.6, 7.4, d)) * step(-.05, at.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`, `${LIT} void main() {
         float a = vA * (1. - vQ.x * vQ.x) * smoothstep(0., .25, vQ.y) * smoothstep(1., .55, vQ.y);
-        gl_FragColor = vec4(mix(uHaze, vec3(1.), .45) * uSkyPower * 1.25 + uSun * uSunPower * .05, a);${OUT}}`, [13, 9, 13]))
+        gl_FragColor = vec4(mix(uHaze, vec3(1.), .55) * uSkyPower * 1.5 + uSun * uSunPower * .05, a);${OUT}}`, [8, 5.5, 8]))
 
-    const splash = new THREE.Mesh(streaks(Math.round(900 * share), 9), field(/* glsl */ `
+    const splash = new THREE.Mesh(streaks(Math.round(1500 * share), 9), field(/* glsl */ `
       uniform float uTime;
       void main() {
         float life = fract(uTime * (1.9 + aSeed.w) + aSeed.z * 9.);
@@ -87,30 +91,30 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
         float crown = smoothstep(.22, .0, abs(vQ.y - .25 - .55 * vQ.x * vQ.x)) ;
         gl_FragColor = vec4(uHaze * uSkyPower * 1.5, vA * crown);${OUT}}`, [9, 1, 9]))
 
-    const snow = new THREE.Mesh(streaks(Math.round(4200 * share), 17), field(/* glsl */ `
+    const snow = new THREE.Mesh(streaks(Math.round(6500 * share), 17), field(/* glsl */ `
       uniform float uTime, uPx;
       void main() {
-        vec3 c = cameraPosition + vec3(0., .3, -3.4);
+        vec3 c = ahead(3.7);
         vec3 at = aSeed.xyz * uBox + uFall * (.65 + .7 * aSeed.w);
         at.x += sin(uTime * (.7 + aSeed.w) + aSeed.x * 40.) * .16;
         at.z += cos(uTime * (.5 + aSeed.y) + aSeed.z * 40.) * .16;
         at = wrap(at, c);
         float d = distance(at, cameraPosition);
-        float size = mix(.0035, .0085, aSeed.w * aSeed.w);
+        float size = mix(.0045, .0110, aSeed.w * aSeed.w);
         // Flakes near the lens are out of focus: larger, softer, fainter.
         float blur = .022 * max(0., 1.5 - d) * (.6 + aSeed.w);
         float r = max(size + blur, d * uPx * .7);
         vec4 v = viewMatrix * vec4(at, 1.);
         v.xy += vec2(position.x, position.y * 2. - 1.) * r;
         vQ = vec2(position.x, position.y * 2. - 1.);
-        vA = uAmount * min(1., pow(size / r, 1.35) * 1.2) * smoothstep(.25, .7, d) * smoothstep(uBox.z * .56, uBox.z * .3, d) * step(0., at.y);
+        vA = uAmount * min(1., pow(size / r, 1.35) * 1.2) * smoothstep(.25, .7, d) * (1. - smoothstep(4.6, 7.4, d)) * step(0., at.y);
         gl_Position = projectionMatrix * v;
       }`, `${LIT} void main() {
         float a = smoothstep(1., .25, length(vQ));
-        gl_FragColor = vec4(mix(uHaze, vec3(1.), .7) * uSkyPower * 1.15 + uSun * uSunPower * .08, a * vA);${OUT}}`, [13, 8, 13]))
+        gl_FragColor = vec4(mix(uHaze, vec3(1.), .7) * uSkyPower * 1.15 + uSun * uSunPower * .08, a * vA);${OUT}}`, [8, 5.5, 8]))
 
     // Hail bounces, so its whole flight is written out: fall, strike, two hops.
-    const hail = new THREE.Mesh(streaks(Math.round(1500 * share), 29), field(/* glsl */ `
+    const hail = new THREE.Mesh(streaks(Math.round(2600 * share), 29), field(/* glsl */ `
       uniform float uTime, uPx; uniform vec3 uVel;
       void main() {
         float rate = .62 + .3 * aSeed.w;
