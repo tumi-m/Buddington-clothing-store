@@ -12,7 +12,7 @@ import { moodUniforms } from '../world/mood'
 import { LAND_GLSL, SKY_GLSL, SKY_UNIFORMS_GLSL } from '../world/sky.glsl'
 import { groundAt, seeded, shoreZ, TERRAIN_GLSL, WATER } from '../world/terrain'
 import { useLand } from '../world/useLand'
-import { MACHINE_SPOTS, WIND_GLSL, windUniforms } from '../world/wind'
+import { onMachineLine, WIND_GLSL, windUniforms } from '../world/wind'
 
 interface NatureProps {
   quality: 'high' | 'low'
@@ -297,7 +297,7 @@ function plant(cells: Cell[], quality: 'high' | 'low') {
     const d = 3.4 + Math.pow(rnd(), 0.65) * 30
     const x = Math.cos(a) * d
     const z = Math.sin(a) * d
-    if (z < shoreZ(x) + 0.6 || MACHINE_SPOTS.some(([mx, mz]) => Math.hypot(x - mx, z - mz) < 1.3)) continue
+    if (z < shoreZ(x) + 0.6 || onMachineLine(x, z) < 1.3) continue
     // Nothing tall between the lens and the cloth.
     if (z > 0 && Math.abs(x - 0.1) < 0.75 + z * 0.12) continue
     const shrub = rnd() < 0.16 && d > 7

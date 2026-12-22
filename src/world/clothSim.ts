@@ -65,6 +65,9 @@ export class ClothSim {
   private readonly pairLen: Float32Array
   private readonly capIndex: Uint8Array
   private readonly capRadius: Float32Array
+  /** On a sleeve: the length of arm inside it, and which side of it this is. */
+  private readonly armCap: Int8Array
+  private readonly armSide: Float32Array
   private readonly ring: Uint16Array
   private readonly ringStart: Uint32Array
   private readonly ringC: Float32Array
@@ -93,7 +96,7 @@ export class ClothSim {
       const [i, j, k] = [this.tris[t] * 3, this.tris[t + 1] * 3, this.tris[t + 2] * 3]
       const x = Math.abs(this.rest[i] + this.rest[j] + this.rest[k]) / 3
       const y = (this.rest[i + 1] + this.rest[j + 1] + this.rest[k + 1]) / 3
-      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.4 : 1
+      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.5 : 1
     }
     this.bones = new Float32Array(n * 8)
 
@@ -144,6 +147,24 @@ export class ClothSim {
         this.capIndex[i * NEAR + k] = d[k].c
         this.capRadius[i * NEAR + k] = Math.min(0.006, d[k].d)
       }
+    }
+
+    // A gale moves a sleeve further in a step than an arm is thick, so a sleeve
+    // point also remembers which side of the arm it started on.
+    this.armCap = new Int8Array(n).fill(-1)
+    this.armSide = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) {
+      if (this.arm[i] < 0.5) continue
+      let best = 0.12
+      WEARER.forEach((c, k) => {
+        if (Math.abs(c[0]) < 0.165 || c[0] * this.rest[i * 3] < 0 || c[1] < 0.95) return
+        const d = this.capDistance(i, k)
+        if (d < best) { best = d; this.armCap[i] = k }
+      })
+      if (this.armCap[i] < 0) continue
+      const q = this.fromAxis(WEARER[this.armCap[i]], this.rest, i * 3)
+      const l = Math.hypot(q[0], q[1], q[2]) + 1e-9
+      this.armSide.set([q[0] / l, q[1] / l, q[2] / l], i * 3)
     }
 
     // Frames: two fixed combinations of neighbours that give the rest tangents.
@@ -347,7 +368,7 @@ export class ClothSim {
       // Past a hand and a half of travel the rest of the garment is being lifted
       // too, and says so. A sleeve has less to give: there is an arm in it.
       const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16 + 0.08 * this.arm[i]) * (26 + 40 * this.arm[i])
-      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + 0.6 * this.arm[i] + far)) + hold[i] * 0.4
+      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + 0.8 * this.arm[i] + far)) + hold[i] * 0.4
       p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
     }
   }
@@ -372,9 +393,16 @@ export class ClothSim {
       p[a] += dx * c; p[a + 1] += dy * c; p[a + 2] += dz * c
       p[b] -= dx * c; p[b + 1] -= dy * c; p[b + 2] -= dz * c
     }
-    const { x, n, capIndex, capRadius } = this
+    const { x, n, capIndex, capRadius, armCap, armSide } = this
     for (let i = 0; i < n; i++) {
       const k = i * 3
+      if (armCap[i] >= 0) {
+        const c = WEARER[armCap[i]]
+        const [qx, qy, qz, t] = this.fromAxis(c, p, k)
+        const sx = armSide[k], sy = armSide[k + 1], sz = armSide[k + 2]
+        const d = qx * sx + qy * sy + qz * sz - 0.8 * (c[6] * (1 - t) + c[7] * t)
+        if (d < 0) { p[k] -= sx * d; p[k + 1] -= sy * d; p[k + 2] -= sz * d }
+      }
       for (let q = 0; q < NEAR; q++) {
         const c = WEARER[capIndex[i * NEAR + q]]
         const ax = c[3] - c[0], ay = c[4] - c[1], az = c[5] - c[2]
@@ -391,6 +419,18 @@ export class ClothSim {
         p[k] -= (mx - m * nx) * 0.35; p[k + 1] -= (my - m * ny) * 0.35; p[k + 2] -= (mz - m * nz) * 0.35
       }
     }
+  }
+
+  private readonly off4: [number, number, number, number] = [0, 0, 0, 0]
+
+  /** From the axis of a capsule out to a point, square to it; then how far along. */
+  private fromAxis(c: readonly number[], at: Float32Array, k: number): [number, number, number, number] {
+    const ax = c[3] - c[0], ay = c[4] - c[1], az = c[5] - c[2]
+    const qx = at[k] - c[0], qy = at[k + 1] - c[1], qz = at[k + 2] - c[2]
+    const t = (qx * ax + qy * ay + qz * az) / (ax * ax + ay * ay + az * az)
+    const o = this.off4
+    o[0] = qx - ax * t; o[1] = qy - ay * t; o[2] = qz - az * t; o[3] = Math.min(1, Math.max(0, t))
+    return o
   }
 
   private writeBones() {

@@ -16,7 +16,7 @@ import { WeatherParticles } from './WeatherParticles'
 import { WorkLamp } from './WorkLamp'
 import { clock } from '../world/clock'
 import { advanceMood, KEY_DIR, live, moodFor, resetMood } from '../world/mood'
-import { advanceWind, airspeed, placeMachine } from '../world/wind'
+import { advanceWind, airspeed, breadth, placeMachine } from '../world/wind'
 import type { DayNight, Weather } from '../types'
 
 export interface SceneProps {
@@ -68,8 +68,8 @@ export function Scene(p: SceneProps) {
   }, 0)
 
   const aspect = size.width / size.height
-  const tall = aspect <= 1
-  useMemo(() => placeMachine(tall), [tall])
+  const room = breadth(aspect)
+  useMemo(() => placeMachine(room), [room])
   const target = useMemo(() => new THREE.Vector3(...restTarget(aspect)), [aspect])
   const reach = restDistance(aspect)
   const map = p.quality === 'high' ? 2048 : 1024
@@ -97,7 +97,7 @@ export function Scene(p: SceneProps) {
       />
       <WorkLamp shadows={p.quality === 'high'} />
       <Nature quality={p.quality} />
-      <Fan tall={tall} />
+      <Fan room={room} />
       <ClothMesh garment={p.garment} moving={p.moving} onReady={p.onReady} onError={p.onError} />
       <WeatherParticles quality={p.quality} />
       <FlightRig progress={p.flightProgress} enabled={p.flightActive} />

@@ -6,6 +6,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { breadth } from '../world/wind'
 import type { MutableRefObject } from 'react'
 import { groundAt } from '../world/terrain'
 
@@ -22,11 +23,12 @@ export const REST_FOV = 30
 /** A little right of the garment where there is room for the machine beside it;
  *  on the garment itself where there is not. */
 export function restTarget(aspect: number): [number, number, number] {
-  return aspect > 1 ? [0.1, 0.91, 0] : [0.02, 0.98, 0]
+  const k = breadth(aspect)
+  return [0.02 + 0.08 * k, 0.98 - 0.07 * k, 0]
 }
 /** Radians to the right of dead ahead. A tall picture looks from the left, so
  *  that the machine shows behind the garment's shoulder. */
-const restAngle = (aspect: number) => (aspect > 1 ? 0.075 : -0.28)
+const restAngle = (aspect: number) => -0.28 + 0.355 * breadth(aspect)
 const LINGER = 0.34
 
 /** Far enough back that both sleeves fit, on a phone as well. */
@@ -77,14 +79,14 @@ export function FlightRig({ progress, enabled }: FlightRigProps) {
   const camera = useThree(s => s.camera)
   const flying = useRef(enabled)
   flying.current = enabled
-  const tall = aspect <= 1
+  const room = breadth(aspect)
   const pose = useRef(aspect)
   pose.current = aspect
   useLayoutEffect(() => {
     if (flying.current) return
     camera.position.copy(restPosition(pose.current))
     camera.lookAt(...restTarget(pose.current))
-  }, [camera, tall])
+  }, [camera, room])
 
   useFrame(({ camera }) => {
     if (!enabled && !wasEnabled.current) return

@@ -19,12 +19,23 @@ export const windUniforms = {
   uBlow: { value: new THREE.Vector4(MACHINE.x, MACHINE.z, WIND_DIR.x, WIND_DIR.y) },
 }
 
-/** A tall picture has no room beside the garment, so there the machine stands
- *  behind its shoulder. It is always pointed at the garment. */
-export const MACHINE_SPOTS: readonly (readonly [number, number])[] = [[2.2, -1.5], [1.45, -1.7]]
-export function placeMachine(tall: boolean) {
-  const [x, z] = MACHINE_SPOTS[tall ? 1 : 0]
-  MACHINE.set(x, 0, z)
+/** How much room the picture has beside the garment: 0 on a phone, 1 on a desk.
+ *  In eighths, so that dragging a window does not move the furniture. */
+export function breadth(aspect: number): number {
+  return Math.round(THREE.MathUtils.smoothstep(aspect, 1.25, 2.3) * 8) / 8
+}
+
+/** With no room beside the garment the machine stands behind its shoulder, and
+ *  comes out along this line as the picture widens. Always aimed at the garment. */
+const SPOT_WIDE = [2.2, -1.5] as const
+const SPOT_TALL = [1.45, -1.7] as const
+export function onMachineLine(x: number, z: number): number {
+  const ax = SPOT_WIDE[0] - SPOT_TALL[0], az = SPOT_WIDE[1] - SPOT_TALL[1]
+  const t = Math.min(1, Math.max(0, ((x - SPOT_TALL[0]) * ax + (z - SPOT_TALL[1]) * az) / (ax * ax + az * az)))
+  return Math.hypot(x - SPOT_TALL[0] - ax * t, z - SPOT_TALL[1] - az * t)
+}
+export function placeMachine(room: number) {
+  MACHINE.set(THREE.MathUtils.lerp(SPOT_TALL[0], SPOT_WIDE[0], room), 0, THREE.MathUtils.lerp(SPOT_TALL[1], SPOT_WIDE[1], room))
   WIND_DIR.set(-MACHINE.x, -MACHINE.z).normalize()
   windUniforms.uBlow.value.set(MACHINE.x, MACHINE.z, WIND_DIR.x, WIND_DIR.y)
 }

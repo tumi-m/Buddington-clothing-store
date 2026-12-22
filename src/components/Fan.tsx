@@ -29,7 +29,7 @@ function blur(r0: number, r1: number) {
   return m
 }
 
-export function Fan({ tall }: { tall: boolean }) {
+export function Fan({ room }: { room: number }) {
   const [scene, setScene] = useState<THREE.Group | null>(null)
   const blades = useRef<THREE.Object3D | null>(null)
   const head = useRef<THREE.Object3D | null>(null)
@@ -91,7 +91,7 @@ export function Fan({ tall }: { tall: boolean }) {
   if (!scene) return null
   return (
     <primitive
-      key={tall ? 'tall' : 'wide'}
+      key={room}
       object={scene}
       position={[MACHINE.x, 0, MACHINE.z]}
       rotation={[0, Math.atan2(WIND_DIR.y, -WIND_DIR.x), 0]}
