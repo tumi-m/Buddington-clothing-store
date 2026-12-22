@@ -26,9 +26,11 @@ interface ExperienceProps {
 }
 
 /** The journey is the weather's, so each chapter brings its own. */
+// One front, start to finish: cloud over the mountain, rain across the grass,
+// the wind behind it, and the light that follows.
 const CHAPTER_WEATHER: readonly { weather: Weather; wind: number }[] = [
   { weather: 'windy', wind: 0.2 },
-  { weather: 'sunny', wind: 0.35 },
+  { weather: 'windy', wind: 0.35 },
   { weather: 'rain', wind: 0.5 },
   { weather: 'windy', wind: 1.0 },
   { weather: 'sunny', wind: 0.55 },

@@ -5,21 +5,35 @@
 
 import * as THREE from 'three'
 
-/** The machine stands on the right and blows left, slightly toward the lens. */
-export const WIND_DIR = new THREE.Vector2(-0.965, 0.262)
-export const MACHINE = new THREE.Vector3(2.06, 0, -0.12)
+/** The machine stands on the right, a few steps behind the garment, and blows
+ *  left and toward the lens. Both are moved together by `placeMachine`. */
+export const MACHINE = new THREE.Vector3(2.2, 0, -1.5)
+export const WIND_DIR = new THREE.Vector2(-0.826, 0.563)
 const AXLE = 1.18
 
 export const windUniforms = {
   uTime: { value: 0 },
   /** x strength 0..1, y metres the gust pattern has travelled, z machine 0..1 */
   uWind: { value: new THREE.Vector3(0.3, 0, 0.3) },
+  /** xy where the machine stands, zw which way it blows */
+  uBlow: { value: new THREE.Vector4(MACHINE.x, MACHINE.z, WIND_DIR.x, WIND_DIR.y) },
+}
+
+/** A tall picture has no room beside the garment, so there the machine stands
+ *  behind its shoulder. It is always pointed at the garment. */
+export const MACHINE_SPOTS: readonly (readonly [number, number])[] = [[2.2, -1.5], [1.45, -1.7]]
+export function placeMachine(tall: boolean) {
+  const [x, z] = MACHINE_SPOTS[tall ? 1 : 0]
+  MACHINE.set(x, 0, z)
+  WIND_DIR.set(-MACHINE.x, -MACHINE.z).normalize()
+  windUniforms.uBlow.value.set(MACHINE.x, MACHINE.z, WIND_DIR.x, WIND_DIR.y)
 }
 
 export const WIND_GLSL = /* glsl */ `
   uniform float uTime;
   uniform vec3 uWind;
-  const vec2 WIND_DIR = vec2(${WIND_DIR.x}, ${WIND_DIR.y});
+  uniform vec4 uBlow;
+  #define WIND_DIR uBlow.zw
   float gustAt(vec2 p) {
     vec2 q = vec2(dot(p, WIND_DIR) - uWind.y, dot(p, vec2(-WIND_DIR.y, WIND_DIR.x)));
     float a = sin(q.x * 0.52 + 1.7 * sin(q.y * 0.31 + q.x * 0.11));
@@ -27,7 +41,7 @@ export const WIND_GLSL = /* glsl */ `
     return clamp(0.5 + 0.36 * a + 0.16 * b, 0.0, 1.0);
   }
   float jetAt(vec2 p) {
-    vec2 d = p - vec2(${MACHINE.x.toFixed(2)}, ${MACHINE.z.toFixed(2)});
+    vec2 d = p - uBlow.xy;
     float along = dot(d, WIND_DIR);
     float across = dot(d, vec2(-WIND_DIR.y, WIND_DIR.x));
     float r = 0.55 + 0.20 * max(along, 0.0);

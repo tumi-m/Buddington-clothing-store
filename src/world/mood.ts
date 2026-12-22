@@ -33,7 +33,7 @@ type Row = [
 ]
 
 const DAY: Record<Weather, Row> = {
-  sunny: ['#ffc88c', '#2a66a8', '#f3dcb4', '#d8c9b0', '#fff1da', '#a7a9b2', 14.5, 0.63, 0.0085, 0.14],
+  sunny: ['#ffcd96', '#2166b4', '#e9dcc0', '#cfcabb', '#fff4e2', '#a4acba', 14.0, 0.74, 0.0080, 0.12],
   windy: ['#ffdcb0', '#2f6599', '#d9dcd6', '#c0c8c9', '#fff8ec', '#8996a6', 11.8, 0.68, 0.008, 0.46],
   rain: ['#d3dbe0', '#5c6a74', '#a3adb0', '#98a2a5', '#aab3b6', '#515b63', 0.9, 0.86, 0.024, 0.98],
   snow: ['#e6ecf2', '#8b98a4', '#cdd4d8', '#c6ced3', '#dfe5e8', '#8a959e', 1.0, 1.2, 0.027, 0.92],
@@ -41,8 +41,8 @@ const DAY: Record<Weather, Row> = {
 }
 
 const NIGHT: Record<Weather, Row> = {
-  sunny: ['#a9c3ee', '#07101f', '#1d2c44', '#18263c', '#54657f', '#0b1424', 1.25, 0.34, 0.0115, 0.36],
-  windy: ['#a9c3ee', '#08111f', '#1c2a3f', '#172438', '#5a6a82', '#0a1220', 1.15, 0.34, 0.0105, 0.58],
+  sunny: ['#a9c3ee', '#07101f', '#1d2c44', '#18263c', '#54657f', '#0b1424', 1.5, 0.44, 0.0115, 0.36],
+  windy: ['#a9c3ee', '#08111f', '#1c2a3f', '#172438', '#5a6a82', '#0a1220', 1.35, 0.44, 0.0105, 0.58],
   rain: ['#8fa5c4', '#090e17', '#171f2b', '#141b26', '#262f3d', '#080c13', 0.35, 0.32, 0.026, 0.98],
   snow: ['#a9bcd8', '#10182a', '#28344a', '#222d42', '#3d4a60', '#0f1726', 0.7, 0.42, 0.027, 0.9],
   hail: ['#93a8c4', '#070c14', '#161e29', '#121923', '#232c39', '#060a10', 0.45, 0.32, 0.023, 1.0],
@@ -67,7 +67,7 @@ export function moodFor(weather: Weather, time: DayNight): Mood {
     hail: weather === 'hail' ? 1 : 0,
     stars: night ? 1 - r[9] * 0.95 : 0,
     lamp: night ? 1 : 0,
-    exposure: night ? 1.35 : weather === 'hail' ? 1.6 : weather === 'rain' ? 1.4 : 1,
+    exposure: night ? 1.35 : weather === 'hail' ? 1.6 : weather === 'rain' ? 1.4 : weather === 'windy' ? 1.14 : 1,
     wind: weather === 'windy' ? 0.62 : weather === 'hail' ? 0.5 : weather === 'rain' ? 0.34 : 0.16,
   }
 }
@@ -75,9 +75,10 @@ export function moodFor(weather: Weather, time: DayNight): Mood {
 /** Toward the low sun: camera left and behind the garment. */
 export const SUN_DIR = new THREE.Vector3(-0.62, 0.3, -0.72).normalize()
 
-/** The same sun as the garment sees it, brought a little further round to the
- *  side: raking light finds the folds, and the shadow lands in the picture. */
-export const KEY_DIR = new THREE.Vector3(-0.86, 0.47, -0.17).normalize()
+/** The same sun as the garment sees it, brought round to the side: raking light
+ *  finds the folds, and the shadow falls behind and to the right, where the
+ *  picture has room for all of it. */
+export const KEY_DIR = new THREE.Vector3(-0.73, 0.55, 0.25).normalize()
 
 export const moodUniforms = {
   uSunDir: { value: SUN_DIR.clone() },

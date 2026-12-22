@@ -1,9 +1,9 @@
 // FILE: src/components/FlightRig.tsx
 // One take, following the wind in: off the mountain, across the water, through
-// the grass, past the machine, and to rest in front of the garment. The last
+// the grass, up to the machine, and to rest in front of the garment. The last
 // pose is exactly where OrbitControls picks up, so the handover cannot be seen.
 
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { MutableRefObject } from 'react'
@@ -24,18 +24,21 @@ export const REST_FOV = 30
 export function restTarget(aspect: number): [number, number, number] {
   return [aspect > 1 ? 0.1 : 0.02, 0.86, 0]
 }
-const REST_ANGLE = 0.075 // radians to the right of dead ahead
+/** Radians to the right of dead ahead. A tall picture looks from the left, so
+ *  that the machine shows behind the garment's shoulder. */
+const restAngle = (aspect: number) => (aspect > 1 ? 0.075 : -0.28)
 const LINGER = 0.34
 
 /** Far enough back that both sleeves fit, on a phone as well. */
 export function restDistance(aspect: number): number {
   const half = Math.tan(THREE.MathUtils.degToRad(REST_FOV / 2))
-  return Math.max(3.95, 0.66 / (half * aspect))
+  return Math.max(3.45, 0.62 / (half * aspect))
 }
 
 export function restPosition(aspect: number): THREE.Vector3 {
   const d = restDistance(aspect)
-  return new THREE.Vector3(restTarget(aspect)[0] + Math.sin(REST_ANGLE) * d, 1.2, Math.cos(REST_ANGLE) * d)
+  const a = restAngle(aspect)
+  return new THREE.Vector3(restTarget(aspect)[0] + Math.sin(a) * d, 1.2, Math.cos(a) * d)
 }
 
 /** Settle in the middle of each chapter without ever running backwards. */
@@ -57,10 +60,10 @@ export function FlightRig({ progress, enabled }: FlightRigProps) {
     const curve = (p: THREE.Vector3[]) => new THREE.CatmullRomCurve3(p, false, 'centripetal')
     return {
       at: curve([
-        V(-6.5, 7.6, 21), V(-9.6, 4.4, 9.5), V(-6.2, 1.15, 5.6), V(-1.9, 0.40, 4.3), V(3.15, 1.32, 1.75), restPosition(aspect),
+        V(-7.5, 8.2, 19), V(-10.5, 5.0, 8.5), V(-7.4, 1.5, 5.4), V(-3.1, 0.42, 4.9), V(-1.55, 0.92, 2.95), restPosition(aspect),
       ]),
       to: curve([
-        V(-10, 15.5, -52), V(-9, 2.2, -30), V(-3.4, 0.5, -8), V(-0.1, 0.72, -0.3), V(0.35, 1.12, -0.15), V(...restTarget(aspect)),
+        V(-10, 15.5, -52), V(-13, 5.4, -34), V(-5.6, 0.9, -10), V(0.1, 0.86, -0.9), V(0.75, 1.06, -0.7), V(...restTarget(aspect)),
       ]),
       fov: [46, 42, 40, 38, 36, REST_FOV],
     }
@@ -68,6 +71,20 @@ export function FlightRig({ progress, enabled }: FlightRigProps) {
 
   const at = useRef(new THREE.Vector3())
   const to = useRef(new THREE.Vector3())
+
+  // With no flight to deliver it (reduced motion), or after a phone is turned,
+  // the camera still has to be stood in the right place.
+  const camera = useThree(s => s.camera)
+  const flying = useRef(enabled)
+  flying.current = enabled
+  const tall = aspect <= 1
+  const pose = useRef(aspect)
+  pose.current = aspect
+  useLayoutEffect(() => {
+    if (flying.current) return
+    camera.position.copy(restPosition(pose.current))
+    camera.lookAt(...restTarget(pose.current))
+  }, [camera, tall])
 
   useFrame(({ camera }) => {
     if (!enabled && !wasEnabled.current) return

@@ -32,8 +32,8 @@ const FRAGMENT = /* glsl */ `
     vec3 c = skyAt(d, uDrift);
     #ifdef WITH_LAND
       if (uLand > 0.5) {
-        vec2 uv = stripUv(d);
-        vec3 air = mix(uHaze, clearSky(normalize(vec3(d.x, 0.03, d.z))), 0.55) * uSkyPower;
+        vec2 uv = farUv(d);
+        vec3 air = mix(uHaze, clearSky(normalize(vec3(d.x, 0.03, d.z))) * vec3(0.84, 0.97, 1.13), 0.62) * uSkyPower;
         vec4 m = landStrip(uFarA, uFarL, uv, 0.55 + uFog * 62.0, air);
         // The tablecloth: south-easter cloud pouring over the flat summit.
         float cloth = smoothstep(0.50, 0.64, uCloud) * smoothstep(1.0, 0.80, uCloud);

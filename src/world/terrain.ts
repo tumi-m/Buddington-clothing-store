@@ -7,7 +7,7 @@ export const WATER = -0.35
 export const TERRAIN_GLSL = /* glsl */ `
   const float WATER = ${WATER.toFixed(2)};
   float shoreZ(float x) {
-    return -10.7 - 0.265 * x + 0.9 * sin(x * 0.16 + 0.6) + 0.35 * sin(x * 0.53);
+    return -10.9 - 0.265 * x + 0.9 * sin(x * 0.16 + 0.6) + 0.80 * sin(x * 0.53) + 0.52 * sin(x * 1.21 + 2.0) + 0.22 * sin(x * 2.9 + 0.7);
   }
   float groundAt(vec2 p) {
     float far = smoothstep(1.4, 7.0, length(p));
@@ -23,7 +23,7 @@ const smooth = (a: number, b: number, v: number) => {
 }
 
 export function shoreZ(x: number): number {
-  return -10.7 - 0.265 * x + 0.9 * Math.sin(x * 0.16 + 0.6) + 0.35 * Math.sin(x * 0.53)
+  return -10.9 - 0.265 * x + 0.9 * Math.sin(x * 0.16 + 0.6) + 0.8 * Math.sin(x * 0.53) + 0.52 * Math.sin(x * 1.21 + 2) + 0.22 * Math.sin(x * 2.9 + 0.7)
 }
 
 export function groundAt(x: number, z: number): number {

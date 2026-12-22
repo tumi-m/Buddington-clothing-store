@@ -16,15 +16,17 @@ const HIPPOS: Placed[] = [
   { node: 'hippo_rest', at: [-4.6, -20.5], turn: 0.35, size: 1 },
   { node: 'hippo_rest', at: [-8.4, -24.5], turn: -0.5, size: 0.92 },
   { node: 'hippo_rest', at: [-6.6, -29], turn: 2.6, size: 0.8 },
-  { node: 'hippo_bank', at: [-13.4, -8.4], turn: 0.5, size: 1 },
+  { node: 'hippo_bank', at: [-17.5, -5.4], turn: 0.5, size: 1 },
 ]
 
 const CATTLE: Placed[] = [
-  { node: 'nguni_graze', at: [3.3, -9.7], turn: 2.8, size: 1, hide: 'a' },
-  { node: 'nguni_stand', at: [5.6, -11.4], turn: 0.5, size: 1.04, hide: 'b' },
-  { node: 'nguni_graze', at: [11.5, -12.2], turn: 0.2, size: 0.95, hide: 'c' },
+  { node: 'nguni_stand', at: [-5.4, -8.7], turn: -0.75, size: 1, hide: 'b' },
+  { node: 'nguni_graze', at: [12.5, -12.6], turn: 0.2, size: 0.95, hide: 'c' },
   { node: 'nguni_stand', at: [-14, 1.5], turn: 5.6, size: 1, hide: 'c' },
 ]
+
+/** Where they stand, so that nothing is planted in front of them. */
+export const HERD: readonly (readonly [number, number])[] = CATTLE.slice(0, 2).map(c => c.at)
 
 function useModel(url: string) {
   const [scene, setScene] = useState<THREE.Group | null>(null)

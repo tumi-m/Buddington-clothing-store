@@ -6,13 +6,13 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Fauna } from './Fauna'
+import { Fauna, HERD } from './Fauna'
 import { skyDrift } from './SkyDome'
 import { moodUniforms } from '../world/mood'
 import { LAND_GLSL, SKY_GLSL, SKY_UNIFORMS_GLSL } from '../world/sky.glsl'
 import { groundAt, seeded, shoreZ, TERRAIN_GLSL, WATER } from '../world/terrain'
 import { useLand } from '../world/useLand'
-import { MACHINE, WIND_GLSL, windUniforms } from '../world/wind'
+import { MACHINE_SPOTS, WIND_GLSL, windUniforms } from '../world/wind'
 
 interface NatureProps {
   quality: 'high' | 'low'
@@ -37,9 +37,11 @@ const LEAF_LIGHT = /* glsl */ `
 /** Sky light the garment and the machine keep off the ground beneath them. It
  *  is what puts a hanging thing in a place instead of in front of it. */
 const COVER = /* glsl */ `
+  uniform float uCloud;
   float coverAt(vec2 p) {
-    vec2 q = p - vec2(.24, .10); vec2 a = vec2(q.x + q.y * .2, q.y - q.x * .2) / vec2(.86, .40), b = (p - vec2(${MACHINE.x.toFixed(2)}, ${MACHINE.z.toFixed(2)})) / vec2(.66, .56);
-    return .80 * exp(-dot(a, a)) + .62 * exp(-dot(b, b));
+    vec2 q = p - vec2(.18, -.04); vec2 a = vec2(q.x - q.y * .2, q.y + q.x * .2) / vec2(.74, .40), b = (p - uBlow.xy) / vec2(.66, .56);
+    // Under cloud there is no shadow to deepen, only a wide faint one.
+    return (.80 * exp(-dot(a, a)) + .62 * exp(-dot(b, b))) * (1. - .58 * uCloud * uCloud);
   }`
 
 export function Nature({ quality }: NatureProps) {
@@ -69,7 +71,7 @@ function Ground() {
     }
     map.colorSpace = THREE.SRGBColorSpace
     // Finer underfoot, coarser toward the haze.
-    const g = new THREE.PlaneGeometry(2, 2, 150, 150)
+    const g = new THREE.PlaneGeometry(2, 2, 230, 230)
     const p = g.attributes.position as THREE.BufferAttribute
     const uv = g.attributes.uv as THREE.BufferAttribute
     for (let i = 0; i < p.count; i++) {
@@ -82,18 +84,18 @@ function Ground() {
     g.computeVertexNormals()
     const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95, normalScale: new THREE.Vector2(0.9, 0.9) })
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow })
+      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow, uCloud: moodUniforms.uCloud })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;')
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vAt;
-          uniform float uWet, uSnow;
+          uniform float uWet, uSnow, uTime; uniform vec4 uBlow;
           float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
           float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }
           ${COVER}`)
-        .replace('#include <aomap_fragment>', 'float cover = coverAt(vAt.xz); reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= 1. - .82 * cover;')
+        .replace('#include <aomap_fragment>', 'float cover = coverAt(vAt.xz); reflectedLight.indirectSpecular *= 1. - .52 * pool; reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= 1. - .82 * cover;')
         .replace('#include <map_fragment>', `
           // A second, larger, turned copy hides the tile.
           vec2 turned = mat2(.83, .56, -.56, .83) * vMapUv * 0.37 + 0.31;
@@ -104,11 +106,29 @@ function Ground() {
           g = mix(g, vec3(.085, .066, .046) * (.7 + .6 * n2(vAt.xz * 5.)), mud * .92);
           float damp_ = max(uWet, mud);
           g *= mix(1., .58, damp_);
-          float lie = smoothstep(.30, .62, uSnow * 1.05 - .42 * n2(vAt.xz * 2.7) + .12 * n2(vAt.xz * 11.)) * (1. - mud);
+          // Water stands where the ground is lowest and shows the sky back.
+          float pool = smoothstep(.12, .85, uWet) * smoothstep(.50, .57, n2(vAt.xz * vec2(.62, 1.25) + 2.) * .78 + .22 * n2(vAt.xz * 3.1)) * (1. - mud);
+          g *= mix(1., .42, pool);
+          float lie = smoothstep(.30, .62, uSnow * 1.15 - .36 * n2(vAt.xz * 2.7) + .12 * n2(vAt.xz * 11.)) * (1. - mud);
           g = mix(g, vec3(.80, .84, .90), lie);
           diffuseColor.rgb *= g;`)
+        .replace('#include <normal_fragment_maps>', `
+          #include <normal_fragment_maps>
+          if (pool > .01) {
+            vec2 rip = vec2(0.);
+            for (int k = 0; k < 2; k++) {
+              vec2 q = vAt.xz * (4.6 + float(k) * 2.3) + float(k) * 3.7, id = floor(q);
+              float r = h2(id), tt = fract(uTime * (1.1 + r * .6) + r * 9.);
+              vec2 c = q - id - .5 - (vec2(h2(id + 5.), h2(id + 9.)) - .5) * .5;
+              float l = length(c), w = l - tt * .42;
+              rip += normalize(c + 1e-4) * sin(w * 40.) * exp(-w * w * 300.) * (1. - tt) * .34;
+            }
+            float close = smoothstep(9., 3., length(vAt - cameraPosition));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(rip.x * close, 1., rip.y * close, 0.)).xyz), pool));
+          }`)
         .replace('#include <roughnessmap_fragment>', `
           float roughnessFactor = mix(.96, .30, damp_ * smoothstep(.35, .75, n2(vAt.xz * 1.6 + 2.)));
+          roughnessFactor = mix(roughnessFactor, .06, pool);
           roughnessFactor = mix(roughnessFactor, .8, lie);`)
     }
     return { geometry: g, material: m }
@@ -155,14 +175,14 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
     const m = new THREE.MeshStandardMaterial({ map: blade, side: THREE.DoubleSide, roughness: 0.62, alphaTest: 0.35 })
     m.defines = { ...m.defines, USE_UV: '' }
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow })
+      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow, uCloud: moodUniforms.uCloud })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 aAt;
           varying float vThrough; varying float vT; varying vec3 vTint; varying float vCover;
           uniform float uSnow;
-          ${COVER}
           ${WIND_GLSL}
+          ${COVER}
           ${TERRAIN_GLSL}
           float hh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
           float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+1.), f.x), f.y); }`)
@@ -183,21 +203,22 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           float tread = smoothstep(.075, .19, feet);
           float ring = smoothstep(.25, 1.3, length(base));
           ht *= mix(.38, 1., ring) * mix(.16, 1., tread);
-          // And in front of them, where the crew has been to and fro all day:
-          // worn short, so the shadow has something to lie on.
-          float worn = length((base - vec2(.45, .62)) / vec2(1.55, .95)) + .28 * (nn(base * 2.6 + 21.) - .5);
+          // And between them and the machine, where the crew has been to and fro
+          // all day: worn short, so the shadow has something to lie on.
+          float worn = length((base - vec2(1.05, -.22)) / vec2(1.60, .88)) + .28 * (nn(base * 2.6 + 21.) - .5);
           ht *= mix(.26, 1., smoothstep(.55, 1.12, worn));
-          ht *= mix(1., .42, exp(-pow(length((base - vec2(${MACHINE.x}, ${MACHINE.z})) / .75), 4.)));
+          ht *= mix(1., .42, exp(-pow(length((base - uBlow.xy) / .75), 4.)));
           float edge = max(abs(base.x), abs(base.y)) / ${(span / 2).toFixed(1)};
           ht *= ${coarse ? 'smoothstep(1., .8, edge) * smoothstep(5.4, 7.2, length(base))' : 'smoothstep(1., .72, edge)'};
-          ht *= smoothstep(-.31, -.13, y0) * (1. - .45 * uSnow);
+          ht *= smoothstep(-.31, -.13, y0) * (1. - .55 * uSnow);
           float wind = windAt(base);
           float flick = sin(uTime * (5. + 4. * r3) + r4 * 6.28 + base.x * 3.) * .10 * wind;
           float lean = .22 + .55 * r4;
           float yaw = r2 * 6.2831;
           vec2 face = vec2(cos(yaw), sin(yaw));
           vec2 own = mix(vec2(-face.y, face.x), fan, .6) * lean;
-          vec2 bend = own + WIND_DIR * (wind * (1.0 + .5 * r1) + flick);
+          // Snow weighs a blade down.
+          vec2 bend = own * (1. + 1.6 * uSnow) + WIND_DIR * (wind * (1.0 + .5 * r1) + flick);
           bend += (vec2(r1, r3) - .5) * (1. - tread) * 3.2;
           float b = length(bend);
           vec2 bd = bend / max(b, 1e-4);
@@ -222,7 +243,8 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <map_fragment>', `
           #include <map_fragment>
           diffuseColor.rgb *= vTint * mix(.10, 1.10, smoothstep(0., .85, vT)) * mix(1., .72, uWet);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * smoothstep(.45, .95, vT) * .82);`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.34))) * vec3(1.06, 1., .84), uSnow * .55);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * smoothstep(.18, .72, vT) * .88);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, uWet);')
         // Both faces of a blade are lit by the same soft normal.
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
@@ -251,8 +273,10 @@ function plant(cells: Cell[], quality: 'high' | 'low') {
   const of = (...kinds: string[]) => cells.filter(c => kinds.includes(c.kind))
   const rows: { x: number; y: number; z: number; s: number; c: Cell; flip: number }[] = []
   const put = (set: Cell[], x: number, z: number, s: number) => {
+    // Every animal stands clear, from its feet to the lens.
+    if (HERD.some(([hx, hz]) => z > hz - 0.7 && z < hz + 7 && Math.abs(x - hx - ((z - hz) / (3.4 - hz)) * (0.36 - hx)) < 1.45)) return
     const c = set[Math.floor(rnd() * set.length)]
-    rows.push({ x, y: groundAt(x, z) - 0.03, z, s, c, flip: rnd() < 0.5 ? -1 : 1 })
+    rows.push({ x, y: groundAt(x, z) - 0.07, z, s, c, flip: rnd() < 0.5 ? -1 : 1 })
   }
   const share = quality === 'high' ? 1 : 0.55
   // Reeds stand in the shallows in masses, and leave the water open behind the
@@ -273,7 +297,7 @@ function plant(cells: Cell[], quality: 'high' | 'low') {
     const d = 3.4 + Math.pow(rnd(), 0.65) * 30
     const x = Math.cos(a) * d
     const z = Math.sin(a) * d
-    if (z < shoreZ(x) + 0.6 || Math.hypot(x - MACHINE.x, z - MACHINE.z) < 1.3) continue
+    if (z < shoreZ(x) + 0.6 || MACHINE_SPOTS.some(([mx, mz]) => Math.hypot(x - mx, z - mz) < 1.3)) continue
     // Nothing tall between the lens and the cloth.
     if (z > 0 && Math.abs(x - 0.1) < 0.75 + z * 0.12) continue
     const shrub = rnd() < 0.16 && d > 7
@@ -320,14 +344,14 @@ function Flora({ quality }: NatureProps) {
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 aAt, aCell; attribute vec3 aSize;
-          varying float vThrough; varying float vT; varying vec3 vSide; varying float vRnd;
+          varying float vThrough; varying float vT; varying vec3 vSide; varying float vRnd; varying vec2 vLeaf;
           ${WIND_GLSL}`)
         .replace('#include <uv_vertex>', `
           vec3 to = cameraPosition - aAt.xyz; to.y = 0.; to = normalize(to);
           float turn = (aAt.w - .5) * .7;
           to.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * to.xz;
           vec3 side = vec3(to.z, 0., -to.x);
-          vSide = side * aSize.z; vRnd = aAt.w;
+          vSide = side * aSize.z; vRnd = aAt.w; vLeaf = vec2(position.x * aSize.x, position.y * aSize.y);
           float t = position.y;
           float wind = windAt(aAt.xz);
           float sway = wind * .30 + sin(uTime * (1.5 + aAt.w) + aAt.w * 40. + t * 1.4) * .045 * (.3 + wind);
@@ -339,15 +363,20 @@ function Flora({ quality }: NatureProps) {
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = to;')
         .replace('#include <begin_vertex>', 'vec3 transformed = put_;')
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vSide; varying float vRnd; uniform sampler2D uNor;')
+        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vSide; varying float vRnd; varying vec2 vLeaf; uniform sampler2D uNor;\nfloat h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }')
         .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT.replace('* vThrough;', '* texture2D(uNor, vMapUv).b * 1.5;'))
         .replace('#include <map_fragment>', `
           #include <map_fragment>
           // Distant leaves keep their weight instead of thinning to nothing.
           vec2 px = fwidth(vMapUv) * 2048.;
           diffuseColor.a *= 1. + clamp(log2(max(px.x, px.y)), 0., 4.) * .28;
-          diffuseColor.rgb *= mix(.55, 1.08, smoothstep(0., .35, vT)) * mix(.84, 1.14, vRnd) * mix(1., .74, uWet);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * .34 * smoothstep(.1, .9, vT));`)
+          // No plant is sawn off level: it goes into the ground stem by stem.
+          float stem = n2(vec2(vLeaf.x * 46., 3.) + vRnd * 57.) * .65 + n2(vec2(vLeaf.x * 11., 9.) + vRnd * 31.) * .35;
+          diffuseColor.a *= smoothstep(-.012, .012, vLeaf.y - (.04 + .19 * stem * stem) * (1. - .75 * uSnow));
+          diffuseColor.rgb *= mix(.30, 1.08, smoothstep(.02, .42, vLeaf.y)) * mix(.62, .92, vRnd) * mix(1., .80, uWet);
+          // Snow lies in clumps on whatever will hold it.
+          float held = smoothstep(.40, .74, n2(vLeaf * vec2(15., 24.) + vRnd * 23.) * .55 + n2(vLeaf * vec2(52., 83.) + 7.) * .45 + .12 * vT);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .83, .90), uSnow * held * .85);`)
         .replace('#include <normal_fragment_begin>', `
           vec2 nt = texture2D(uNor, vMapUv).rg * 2. - 1.;
           vec3 fw = cross(vec3(0., 1., 0.), normalize(vSide));
@@ -417,14 +446,20 @@ function Water() {
         r = normalize(r + vec3(0., .012 * wind, 0.));
         vec3 sky = skyAt(r, uDrift);
         if (uLand > .5) {
-          vec2 uv = stripUv(r);
+          vec2 uv = farUv(r);
           vec3 air = mix(uHaze, clearSky(normalize(vec3(r.x, .03, r.z))), .55) * uSkyPower;
           vec4 far = landStrip(uFarA, uFarL, uv, .55 + uFog * 62., air);
           sky = mix(sky, far.rgb, far.a);
-          vec4 near = landStrip(uNearA, uNearL, uv, .4 + uFog * 9., uHaze * uSkyPower);
-          sky = mix(sky, near.rgb, near.a);
+          // The bank is eighty metres off, not at infinity, so the water shows it
+          // from lower down: reeds first, then trees, as a mirror would.
+          for (int k = 0; k < 3; k++) {
+            vec4 near = landStrip(uNearA, uNearL, stripUv(normalize(vec3(r.x, r.y - .0375 + float(k) * .006, r.z))), .4 + uFog * 9., uHaze * uSkyPower);
+            sky = mix(sky, near.rgb, near.a * (k == 0 ? .8 : .4));
+          }
         }
         float f = .022 + .978 * pow(1. - max(dot(-v, n), 0.), 5.);
+        // Rough water never gives back the whole sky.
+        f *= 1. - .30 * uCloud * uCloud;
         f *= mix(1., .82, wind * n1);
         vec3 deep = vec3(.030, .036, .026) * (uZenith * uSkyPower * 1.6 + uSun * uSunPower * .09 * (1. - .85 * uCloud * uCloud));
         vec3 c = mix(deep, sky, clamp(f, 0., 1.));
@@ -432,7 +467,7 @@ function Water() {
         c += uSun * uSunPower * glint * 1.6 * (1. - .95 * uCloud * uCloud);
         float depth = WATER - groundAt(p);
         c = mix(c * vec3(.62, .56, .46), c, smoothstep(0., .30, depth));
-        c = mix(c, uHaze * uSkyPower, 1. - exp(-pow(dist * uFog * .8, 1.6)));
+        c = mix(c, uHaze * uSkyPower * mix(1., .80, uCloud), 1. - exp(-pow(dist * uFog * .62, 1.6)));
         gl_FragColor = vec4(c, smoothstep(-.005, .055, depth));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

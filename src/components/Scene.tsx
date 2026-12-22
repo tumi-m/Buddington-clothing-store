@@ -13,9 +13,10 @@ import { FlightRig, restDistance, restTarget } from './FlightRig'
 import { Nature } from './Nature'
 import { SkyDome } from './SkyDome'
 import { WeatherParticles } from './WeatherParticles'
+import { WorkLamp } from './WorkLamp'
 import { clock } from '../world/clock'
 import { advanceMood, KEY_DIR, live, moodFor, resetMood } from '../world/mood'
-import { advanceWind, airspeed } from '../world/wind'
+import { advanceWind, airspeed, placeMachine } from '../world/wind'
 import type { DayNight, Weather } from '../types'
 
 export interface SceneProps {
@@ -37,7 +38,6 @@ export interface SceneProps {
 export function Scene(p: SceneProps) {
   const { scene, size } = useThree()
   const sun = useRef<THREE.DirectionalLight>(null)
-  const lamp = useRef<THREE.SpotLight>(null)
   const goal = useMemo(() => moodFor(p.weather, p.dayNight), [p.weather, p.dayNight])
   const fog = useMemo(() => new THREE.FogExp2('#ffffff', 0.01), [])
 
@@ -65,15 +65,11 @@ export function Scene(p: SceneProps) {
       sun.current.color.copy(live.sun)
       sun.current.intensity = live.sunPower * Math.max(over, 0.12)
     }
-    if (lamp.current) {
-      lamp.current.intensity = live.lamp * 40
-      // Lights aim at the origin unless told otherwise, and the origin is the grass.
-      lamp.current.target.position.set(0, 1.12, 0)
-      lamp.current.target.updateMatrixWorld()
-    }
   }, 0)
 
   const aspect = size.width / size.height
+  const tall = aspect <= 1
+  useMemo(() => placeMachine(tall), [tall])
   const target = useMemo(() => new THREE.Vector3(...restTarget(aspect)), [aspect])
   const reach = restDistance(aspect)
   const map = p.quality === 'high' ? 2048 : 1024
@@ -96,22 +92,12 @@ export function Scene(p: SceneProps) {
         shadow-camera-near={2}
         shadow-camera-far={30}
         shadow-bias={-0.0004}
-        shadow-normalBias={0.012}
-        shadow-radius={3}
+        shadow-normalBias={0.018}
+        shadow-radius={1.8}
       />
-      {/* The work light. It is a shoot; at night somebody switches one on. */}
-      <spotLight
-        ref={lamp}
-        position={[2.7, 2.2, 2.7]}
-        angle={0.3}
-        penumbra={1}
-        decay={2}
-        distance={14}
-        color="#ffe8d2"
-        intensity={0}
-      />
+      <WorkLamp shadows={p.quality === 'high'} />
       <Nature quality={p.quality} />
-      <Fan />
+      <Fan tall={tall} />
       <ClothMesh garment={p.garment} moving={p.moving} onReady={p.onReady} onError={p.onError} />
       <WeatherParticles quality={p.quality} />
       <FlightRig progress={p.flightProgress} enabled={p.flightActive} />

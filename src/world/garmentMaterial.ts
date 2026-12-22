@@ -53,7 +53,7 @@ const FINISH: Record<Weave, [nap: number, thin: number]> = {
  *  lit from behind, and daylight coming through a thin weave. */
 const NAP = /* glsl */ `
   #include <lights_physical_pars_fragment>
-  uniform float uNap, uThin;
+  uniform float uThin;
   void RE_Direct_Cloth(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 cN, const in PhysicalMaterial m, inout ReflectedLight r) {
     RE_Direct_Physical(L, P, N, V, cN, m, r);
     float nv = abs(dot(N, V));
@@ -152,6 +152,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       uSun: moodUniforms.uSun,
       uSkyPower: moodUniforms.uSkyPower,
       uSunPower: moodUniforms.uSunPower,
+      uBead: { value: sample.weave === 'waxed' || sample.weave === 'shell' ? 1 : 0 },
       uNap: { value: FINISH[sample.weave][0] },
       uThin: { value: FINISH[sample.weave][1] },
     })
@@ -160,7 +161,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       .replace('#include <common>', `#include <common>
         ${CUT}
         varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
-        uniform vec3 uTone[8]; uniform vec3 uLining, uHaze, uSun; uniform float uHeather, uWet, uSnow, uSkyPower, uSunPower;
+        uniform vec3 uTone[8]; uniform vec3 uLining, uHaze, uSun; uniform float uBead, uNap, uHeather, uWet, uSnow, uSkyPower, uSunPower;
         uniform sampler2D uDazzle, uLabel;
         // Thinner than a pixel, a stitch is a tone, not a dot.
         float lineAt(float d, float at, float w) { float a = fwidth(d) + 1e-6; return smoothstep(w + a, w - a, abs(d - at)) * min(1., 1.4 * w / a); }`)
@@ -177,19 +178,29 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         if (inside) tone = uLining;
         if (kind == 7) tone = texture2D(uLabel, vCloth).rgb;
         tone *= 1. + yarn * uHeather * (inside || kind == 7 ? .2 : 1.7);
+        // Wool is never one colour: the nap lies this way and that.
+        float brushed = cutNoise(vRest * vec3(21., 13., 21.)) * .6 + cutNoise(vRest * vec3(74., 46., 74.)) * .4 - .5;
+        if (!inside && kind != 7) tone *= 1. + brushed * .34 * uNap;
         // A seam is a valley with a pressed ridge either side of it.
         float valley = kind == 0 ? lineAt(seam, 0., .0011) : 0.;
         float ridge = kind == 0 ? smoothstep(.0075, .002, seam) * (1. - valley) : 0.;
         float stitched = kind == 0 && !inside ? lineAt(hem, .021, .0006) : 0.;
         tone *= 1. - .62 * valley - .30 * stitched; tone *= 1. + .10 * ridge;
         float soak = uWet * (inside ? .15 : smoothstep(-.35, .55, vUp + .55 * cutNoise(vRest * 7.)));
-        tone *= mix(1., .52, soak);
-        float lie = inside ? 0. : smoothstep(.42, .72, uSnow * (vUp * .85 + .20 + .26 * cutNoise(vRest * 24.)));
+        tone *= mix(1., .46, soak);
+        // Rain runs off waxed cloth and stands on it in beads.
+        float bead = uWet * uBead * (inside ? 0. : smoothstep(.80, .88, cutNoise(vRest * vec3(290., 230., 290.))) * smoothstep(.42, .75, cutNoise(vRest * 23.) + .4 * vUp));
+        tone *= 1. + .55 * bead;
+        // Snow has an edge: it lies where the cloth is flat enough, or it does not.
+        float grain = .62 * cutNoise(vRest * 19.) + .38 * cutNoise(vRest * 61.);
+        float lie = inside ? 0. : smoothstep(.50, .60, uSnow * (vUp * .92 + .10 + .34 * grain));
+        lie *= .80 + .20 * grain;
         tone = mix(tone, vec3(.84, .88, .93), lie);
         diffuseColor.rgb = tone;`)
       .replace('#include <roughnessmap_fragment>', `
         float roughnessFactor = kind == 6 ? .32 : inside ? .52 : kind == 7 ? .8 : roughness;
         roughnessFactor = mix(roughnessFactor, max(.26, roughness - .5), soak * .85);
+        roughnessFactor = mix(roughnessFactor, .08, bead);
         roughnessFactor = mix(roughnessFactor, .85, lie);`)
       // Lining is a flat satin, whatever the cloth outside it is.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (inside ? .10 : 1.);'))

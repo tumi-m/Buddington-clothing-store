@@ -92,6 +92,13 @@ export const LAND_GLSL = /* glsl */ `
     float el = degrees(asin(clamp(d.y, -1.0, 1.0)));
     return vec2((az + 110.0) / 220.0, (el + 5.0) / 22.0);
   }
+  /** The mountain, broader and lower than it was modelled: three kilometres of
+   *  flat top to one of height, as it is from the Cape Flats. */
+  vec2 farUv(vec3 d) {
+    float az = degrees(atan(d.x, -d.z)) / 1.17;
+    float el = degrees(asin(clamp(d.y, -1.0, 1.0))) / 0.88;
+    return vec2((az + 110.0) / 220.0, (el + 5.0) / 22.0);
+  }
   vec4 landStrip(sampler2D A, sampler2D L, vec2 uv, float haze, vec3 air) {
     if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y >= 0.995) return vec4(0.0);
     uv.y = max(uv.y, 0.004);
@@ -99,7 +106,11 @@ export const LAND_GLSL = /* glsl */ `
     vec3 l = texture2D(L, uv).rgb;
     float overcast = 1.0 - 0.9 * uCloud * uCloud;
     vec3 amb = mix(uHorizon, uZenith, 0.55) * uSkyPower;
-    vec3 c = a.rgb * (uSun * uSunPower * overcast * l.r * 0.62 + amb * l.g * 1.05);
+    // Quartzite and fynbos: grey rock, green slopes. Kilometres of sea air stand
+    // between it and here, and they take the orange out of the sun.
+    vec3 lamp = mix(uSun, vec3(dot(uSun, vec3(0.333))), 0.55);
+    vec3 rock = mix(vec3(dot(a.rgb, vec3(0.3, 0.55, 0.15))), a.rgb, 1.35) * vec3(0.90, 1.0, 0.98);
+    vec3 c = max(rock, 0.0) * (lamp * uSunPower * overcast * l.r * 0.56 + amb * l.g * 1.12);
     c = mix(c, vec3(0.86, 0.90, 0.95) * dot(amb, vec3(0.4)) * 2.2 * l.g, uSnow * 0.55 * smoothstep(0.15, 0.7, l.g));
     float f = 1.0 - exp(-l.b * haze);
     c = mix(c, air, clamp(f, 0.0, 1.0));

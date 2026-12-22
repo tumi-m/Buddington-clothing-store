@@ -53,6 +53,8 @@ export class ClothSim {
   private readonly f: Float32Array
   private readonly tris: Uint16Array
   private readonly hold: Float32Array
+  /** 1 in the body of the garment, less down a sleeve, which has an arm in it. */
+  private readonly loose: Float32Array
   private readonly links: Uint16Array
   private readonly linkLen: Float32Array
   private readonly linkSoft: Float32Array
@@ -66,6 +68,8 @@ export class ClothSim {
   private readonly ringC: Float32Array
   private readonly frame0: Float32Array
   private readonly invMass: number
+  /** Heavy cloth flaps slowly. */
+  private readonly beat: number
   private spare = 0
   private phase = 0
 
@@ -80,6 +84,13 @@ export class ClothSim {
     this.tris = asset.cageTris
     this.hold = asset.hold
     this.pairs = asset.pairs
+    this.loose = new Float32Array(this.tris.length / 3)
+    for (let t = 0; t < this.tris.length; t += 3) {
+      const [i, j, k] = [this.tris[t] * 3, this.tris[t + 1] * 3, this.tris[t + 2] * 3]
+      const x = Math.abs(this.rest[i] + this.rest[j] + this.rest[k]) / 3
+      const y = (this.rest[i + 1] + this.rest[j + 1] + this.rest[k + 1]) / 3
+      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.35 : 1
+    }
     this.bones = new Float32Array(n * 8)
 
     // Stretch edges, then a bend link across every edge two triangles share.
@@ -96,6 +107,7 @@ export class ClothSim {
       }
     }
     this.invMass = n / (area * spec.weight)
+    this.beat = 0.62 / Math.sqrt(spec.weight)
     const keys = [...opposite.keys()]
     const bends = [...opposite.values()].filter(o => o.length === 2 && o[0] !== o[1])
     this.stretchCount = keys.length
@@ -260,6 +272,7 @@ export class ClothSim {
     const { x, p, v, f, n, tris } = this
     this.phase += dt
     f.fill(0)
+    const time = this.phase * this.beat
     for (let t = 0; t < tris.length; t += 3) {
       const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3
       const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2]
@@ -268,7 +281,9 @@ export class ClothSim {
       const l = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-12
       const cx = (x[a] + x[b] + x[c]) / 3, cy = (x[a + 1] + x[b + 1] + x[c + 1]) / 3, cz = (x[a + 2] + x[b + 2] + x[c + 2]) / 3
       // Flutter: eddies a hand wide, shed faster as the air speeds up.
-      const s = air(cx, cy, cz)
+      // The stream itself comes in shoves, a second or so apart.
+      const shove = 1 + 0.20 * Math.sin(time * 5.1 + cy * 1.1) + 0.14 * Math.sin(time * 8.3 + cx * 2.0 + 1.3)
+      const s = air(cx, cy, cz) * shove
       const eddy = Math.sin(cy * 17 + this.phase * (3 + s * 1.5)) * Math.sin(cx * 13 - cz * 15 + this.phase * (2.2 + s * 1.1))
       // Cloth facing downstream sits in the wearer's lee.
       const facing = (nx * dirX + nz * dirZ) / l
@@ -279,7 +294,14 @@ export class ClothSim {
       const rz = dirZ * speed - (v[a + 2] + v[b + 2] + v[c + 2]) / 3
       const q = (nx * rx + ny * ry + nz * rz) / l
       // 0.5 * air density * area * |q| q, shared by three points
-      const g = 0.5 * 1.2 * 0.5 * (Math.abs(q) + 0.8) * q / 3
+      let g = 0.5 * 1.2 * 0.5 * (Math.abs(q) + 0.8) * q / 3
+      // Cloth lying along the stream is not left alone by it: waves run down it
+      // from the edge that meets the wind, as on a flag, and grow toward the hem.
+      // The lee side is drawn outward by the low pressure behind the wearer.
+      const free = Math.min(1, Math.max(0, (1.46 - cy) * 1.5)) * this.loose[t / 3]
+      const along = cx * dirX + cz * dirZ
+      const wave = Math.sin(along * 14 - time * (9 + s * 1.15) + cy * 3.1) + 0.55 * Math.sin(along * 8 + cy * 9 + time * (6 + s * 0.8))
+      g += 0.5 * 1.2 * s * s * free * (0.46 * wave * (1 - 0.45 * Math.abs(facing)) + 0.16 * Math.max(0, facing)) / 3
       const gx = nx * g, gy = ny * g, gz = nz * g
       f[a] += gx; f[a + 1] += gy; f[a + 2] += gz
       f[b] += gx; f[b + 1] += gy; f[b + 2] += gz
@@ -318,7 +340,10 @@ export class ClothSim {
       const k = i * 3
       const dx = rest[k] - p[k], dy = rest[k + 1] - p[k + 1], dz = rest[k + 2] - p[k + 2]
       const below = Math.max(0.12, 1.5 - rest[k + 1])
-      const w = Math.min(1, (GRAVITY / below) * h * h * 1.15) + hold[i] * 0.4
+      // Past a hand and a half of travel the rest of the garment is being lifted
+      // too, and says so.
+      const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16) * 26
+      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + far)) + hold[i] * 0.4
       p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
     }
   }
