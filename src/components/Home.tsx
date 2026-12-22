@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { View } from '../types'
-import { PRODUCTS, formatPrice } from '../data/products'
+import { PRODUCTS, formatPrice, getProductById } from '../data/products'
 import { useStillness } from '../hooks/useStillness'
 import { useTilt } from '../hooks/useTilt'
 import { Reveal } from './Motion'
@@ -148,6 +148,16 @@ const CLOTHS = [
   { id: 'verge-overshirt', cloth: 'Waxed cotton', piece: 'Verge Overshirt', at: '62% 50%' },
 ] as const
 
+/** Beside each garment that is only in a photograph: it has no page to open. */
+function CampaignNote({ className = '' }: { className?: string }) {
+  return (
+    <p className={`text-[0.88rem] leading-snug text-white/90 max-[359px]:text-[0.84rem] max-[359px]:[font-stretch:84%] md:text-[0.95rem] ${className}`}>
+      <span className="whitespace-nowrap">Campaign piece.</span>{' '}
+      <span className="whitespace-nowrap">Not for sale.</span>
+    </p>
+  )
+}
+
 /** A few seconds recorded from the experience. Plays only while on screen, and
  *  not at all under reduced motion, where the poster frame stands in for it. */
 function GaleFilm() {
@@ -184,73 +194,73 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
   return (
     <div ref={rootRef} className="film">
       {/* ── 1 · Pulse ─────────────────────────────────────────────────────
-          The street smears past a man who does not move. On wide screens the
-          headline parts around him and passes behind his shoulders. */}
+          The street smears past a man who does not move, and the headline stands
+          in the street behind him. On a wide screen it parts around his shoulders;
+          on a tall one it is stacked, and his head is in front of the foot of it. */}
       <section
         aria-label="Stand still"
-        className="relative isolate h-[calc(100svh-4rem)] min-h-[560px] overflow-hidden bg-dark-bg text-paper"
+        className="hero relative isolate overflow-hidden bg-dark-bg text-paper"
       >
-        <FilmScene
-          name="street"
-          objectPosition="50% 42%"
-          onReady={startRush}
-          subjectAlt="A man in a white Buddington tee stands still on a night street while traffic streaks past him."
-        >
-          {/* A band of density only where the two words sit, stacked under the
-              subject so he keeps the photograph's full brightness. The right of
-              the frame is headlights; without this "still." loses its edges. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 z-[1] hidden md:block"
-            style={{
-              top: '34%',
-              height: '36%',
-              background:
-                'linear-gradient(180deg, rgba(11,13,18,0) 0%, rgba(11,13,18,0.62) 30%, rgba(11,13,18,0.62) 70%, rgba(11,13,18,0) 100%)',
-            }}
-          />
-          <h1
-            className="film-display absolute inset-x-0 z-[1] hidden uppercase md:block"
-            style={{
-              top: '44%',
-              // The first word ends at 41vw and is 3.85em long, and has to start clear of a cutout.
-              fontSize: 'clamp(4rem, min(9.6vw, (41vw - var(--cut-l)) / 3.9), 10rem)',
-              textShadow: '0 3px 28px rgba(11,13,18,0.45)',
-            }}
+        <div className="hero-film">
+          <FilmScene
+            name="street"
+            objectPosition="50% 42%"
+            onReady={startRush}
+            subjectAlt="A man in a white Buddington tee stands still on a night street while traffic streaks past him."
           >
-            <span className="absolute right-[59vw] whitespace-nowrap">Stand</span>{' '}
-            <span className="absolute left-[60.5vw] whitespace-nowrap">still.</span>
-            {/* Reserve the line box the absolutely placed words left behind. */}
-            <span aria-hidden="true" className="invisible">Stand</span>
-          </h1>
-        </FilmScene>
+            {/* A band of density only where the two words sit, stacked under the
+                subject so he keeps the photograph's full brightness. The right of
+                the frame is headlights; without this "still." loses its edges. */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none hero-wide absolute inset-x-0 z-[1]"
+              style={{
+                top: '34%',
+                height: '36%',
+                background:
+                  'linear-gradient(180deg, rgba(11,13,18,0) 0%, rgba(11,13,18,0.62) 30%, rgba(11,13,18,0.62) 70%, rgba(11,13,18,0) 100%)',
+              }}
+            />
+            <h1
+              className="hero-wide film-display absolute inset-x-0 z-[1] uppercase"
+              style={{
+                top: '44%',
+                // The first word ends at 41vw and is 3.85em long, and has to start clear of a cutout.
+                fontSize: 'clamp(4rem, min(9.6vw, (41vw - var(--cut-l)) / 3.9), 10rem)',
+                textShadow: '0 3px 28px rgba(11,13,18,0.45)',
+              }}
+            >
+              <span className="absolute right-[59vw] whitespace-nowrap">Stand</span>{' '}
+              <span className="absolute left-[60.5vw] whitespace-nowrap">still.</span>
+              {/* Reserve the line box the absolutely placed words left behind. */}
+              <span aria-hidden="true" className="invisible">Stand</span>
+            </h1>
+            {/* Tall: two lines, each as wide as the screen allows, hung off the top
+                of his head. The same density under them, and none over him. */}
+            <div aria-hidden="true" className="hero-shade hero-tall pointer-events-none z-[1]" />
+            <p aria-hidden="true" className="hero-stack hero-tall film-display z-[1] uppercase">
+              <span>Stand</span><span>still.</span>
+            </p>
+          </FilmScene>
+        </div>
 
-        <div className="film-scrim-lead pointer-events-none absolute inset-0 z-[3] hidden md:block" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[30%] bg-gradient-to-t from-dark-bg/90 via-dark-bg/60 to-transparent md:hidden" />
+        <div className="hero-wide film-scrim-lead pointer-events-none absolute inset-0 z-[3]" />
+        <div className="hero-wide film-scrim-trail pointer-events-none absolute inset-0 z-[3]" />
+        <div className="hero-foot hero-tall pointer-events-none z-[3]" />
 
-        {/* Phones: the portrait crop leaves him no shoulders to part the
-            headline around, so it sits in the street above his head, and the
-            rest of the copy sits below his chest, clear of the tee's wordmark. */}
-        <p
-          aria-hidden="true"
-          className="film-display absolute inset-x-0 top-0 gutter z-[4] pt-4 uppercase leading-[0.86] md:hidden"
-          style={{ fontSize: 'clamp(2.8rem, 16vw, 5rem)', textShadow: '0 3px 24px rgba(11,13,18,0.5)' }}
-        >
-          Stand<br />still.
-        </p>
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-[26%] bg-gradient-to-b from-dark-bg/75 to-transparent md:hidden" />
-
-        <div className="gutter absolute inset-x-0 bottom-0 z-[4] pb-6 md:max-w-[34vw] md:pb-12">
-          <h1 className="sr-only md:hidden">Stand still.</h1>
-          <p className="max-w-[26rem] text-balance text-[1.02rem] leading-relaxed text-paper/85">
+        {/* On a tall screen the copy sits below his chest, clear of the tee's wordmark. */}
+        <div className="gutter absolute inset-x-0 bottom-0 z-[4] grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-5 pb-6 md:items-end md:gap-y-6 md:pb-12">
+          <h1 className="hero-tall sr-only">Stand still.</h1>
+          <p className="col-span-2 max-w-[26rem] text-balance text-[1.02rem] leading-relaxed text-paper/85 md:max-w-[min(24rem,28vw)]">
             Clothes for the one person on the street who isn't in a hurry.
           </p>
           <button
             onClick={() => onNavigate('shop')}
-            className="mt-6 btn-on-dark"
+            className="btn-on-dark"
           >
             Shop the collection
           </button>
+          <CampaignNote className="hero-note md:justify-self-end md:text-right" />
         </div>
       </section>
 
@@ -266,37 +276,46 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
       </Cut>
 
       {/* ── 3 · Curiosity ──────────────────────────────────────────────────
-          Says texture, so it shows texture: the three cloths edge to edge, each
-          one a way into the piece it is cut for, and the line under them. It
-          follows type, never the wordmark, which would make a liar of it. */}
-      <Cut span={1} label="Texture, not logo" className="flex flex-col bg-paper text-ink">
+          The cloth goes first: three of them edge to edge, each one a way into the
+          piece it is cut for, with its price. The line under them only names what
+          they have just done. */}
+      <Cut span={1} label="Let the cloth talk" className="flex flex-col bg-paper text-ink">
         <div className="gutter order-2 pb-10 pt-9 md:pb-9 md:pt-8">
-          <h2 className="texture-type film-display film-tall uppercase" aria-label="Texture, not logo.">
-            <Reveal as="span" variant="up" innerClassName="texture-line">
-              <span>Texture, </span><span>not </span><span>logo.</span>
+          <h2 className="cloth-type film-display film-tall uppercase" aria-label="Let the cloth talk.">
+            <Reveal as="span" variant="up" innerClassName="cloth-line">
+              <span>Let the </span><span>cloth </span><span>talk.</span>
             </Reveal>
           </h2>
-          <p className="mt-5 max-w-[30rem] text-[1.05rem] leading-relaxed text-mute md:mt-6">
-            Garments that speak in texture rather than logo, cut on the Cape Town to Tokyo axis.
+          <p className="mt-5 max-w-[30rem] text-balance text-[1.05rem] leading-relaxed text-mute md:mt-6">
+            <span className="inline-block">One dense, one ribbed, one waxed.</span>{' '}
+            <span className="inline-block">All cut on the Cape Town to Tokyo axis.</span>
           </p>
         </div>
-        <div className="safe-x order-1 grid min-h-[44svh] flex-1 grid-cols-3 bg-ink">
-          {CLOTHS.map((c, i) => (
-            <button
-              key={c.id}
-              onClick={() => onOpenProduct(c.id)}
-              aria-label={`${c.cloth}. See the ${c.piece}`}
-              className="gauge-host ring-in cloth relative overflow-hidden text-left text-white"
-            >
-              <Reveal variant="wipe" delay={i * 90} className="absolute inset-0" innerClassName="absolute inset-0">
-                <img src={`/renders/${c.id}-detail.webp`} alt="" loading="lazy" decoding="async" className={`w-full object-cover ${c.id === 'monolith-knit' ? 'absolute bottom-0 h-[128%]' : 'h-full'}`} style={{ objectPosition: c.at }} />
-              </Reveal>
-              <span className="absolute inset-x-0 bottom-0 min-h-[6.8rem] bg-ink px-3 py-3 min-[380px]:min-h-0 sm:px-5 lg:px-10">
-                <span className="gauge block text-[clamp(1.05rem,1.8vw,1.8rem)] font-bold leading-tight">{c.cloth}</span>
-                <span className="mt-0.5 block text-[0.84rem] text-white/75">{c.piece}</span>
-              </span>
-            </button>
-          ))}
+        <div className="safe-x order-1 grid min-h-[36svh] flex-1 grid-cols-3 md:min-h-[44svh] bg-ink">
+          {CLOTHS.map((c, i) => {
+            const piece = getProductById(c.id)
+            const price = piece ? formatPrice(piece) : ''
+            return (
+              <button
+                key={c.id}
+                onClick={() => onOpenProduct(c.id)}
+                aria-label={`${c.cloth}. See the ${c.piece}, ${price}`}
+                className="gauge-host ring-in cloth group relative overflow-hidden text-left text-white"
+              >
+                <Reveal variant="wipe" delay={i * 90} className="absolute inset-0" innerClassName="absolute inset-0">
+                  <img src={`/renders/${c.id}-detail.webp`} alt="" loading="lazy" decoding="async" className={`w-full object-cover ${c.id === 'monolith-knit' ? 'absolute bottom-0 h-[128%]' : 'h-full'}`} style={{ objectPosition: c.at }} />
+                </Reveal>
+                <span className="cloth-cap">
+                  <span className="gauge cloth-name">{c.cloth}</span>
+                  <span className="cloth-piece">{c.piece}</span>
+                  <span className="cloth-price">
+                    {price}
+                    <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-[0.25em] motion-reduce:transition-none">→</span>
+                  </span>
+                </span>
+              </button>
+            )
+          })}
         </div>
       </Cut>
 
@@ -307,8 +326,9 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             We're<br />not that<br />serious.
           </Reveal>
           <Reveal as="p" variant="up" delay={70} className="mt-6 text-[1.05rem] text-white/90">
-            Los Buddington Hermanos. Yes, really.
+            Los Buddington Hermanos. <span className="whitespace-nowrap">Yes, really.</span>
           </Reveal>
+          <CampaignNote className="mt-3" />
         </div>
         <div className="flex justify-center px-2 pb-6 pt-6 md:px-0 md:pb-0 md:pt-0">
           <div ref={tilt} className="tilt w-[min(94vw,46rem)] md:w-[min(54vw,94svh)]">
@@ -348,11 +368,13 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             <span>Everyone </span><span>kept </span><span>walking.</span>
           </h2>
           <p
-            className="film-display film-resolve absolute inset-x-0 bottom-0 gutter z-[4] pb-12 uppercase text-accent-light"
-            style={{ fontSize: 'clamp(2rem, 5.4vw, 5.2rem)' }}
+            className="film-display film-resolve absolute inset-x-0 bottom-0 gutter z-[4] pb-14 uppercase text-accent-light md:pb-12"
+            // Two lines at every width: below 420px the second is the full measure.
+            style={{ fontSize: 'max(min(7.55vw, 2rem), min(5.4vw, 5.2rem))' }}
           >
             You stopped.<br />So did the street.
           </p>
+          <CampaignNote className="gutter absolute bottom-0 right-0 z-[4] pb-5 max-md:left-0 md:pb-12" />
         </Cut>
       </div>
 
@@ -377,7 +399,8 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
 
       {/* ── 7 · Desire ─────────────────────────────────────────────────────
           The mark he wore, the mark on the bag, and now the mark alone, in its
-          two materials: fleece and glass. Each is shown whole, or it is noise. */}
+          two materials: fleece and glass. Each is shown whole, or it is noise, and
+          the glass is centred by its letters, not by the edges of its file. */}
       <section aria-label="The weight of silence" className="grid overflow-hidden bg-[#01040d] text-paper md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <Reveal variant="wipe">
           <img
@@ -442,15 +465,15 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           Not an illustration of the experience: a frame out of it. */}
       <Cut span={1} label="Put it in a gale" className="flex flex-col justify-between bg-ink text-white">
         <GaleFilm />
-        <h2 className="film-display gutter relative z-[1] pt-14 uppercase text-ink" style={{ fontSize: 'clamp(2.35rem, max(7.4vw, min(11.4vw, 2.7rem)), 8rem)' }}>
+        <h2 className="film-display gutter relative z-[1] pt-14 uppercase text-ink max-[359px]:pt-7" style={{ fontSize: 'clamp(2.35rem, max(7.4vw, min(11.4vw, 2.7rem)), 8rem)' }}>
           Put it in a gale<br />before you buy it.
         </h2>
         <div className="relative z-[1] flex max-w-[34rem] flex-col items-start gap-5 bg-ink px-5 py-6 sm:ml-[max(var(--gutter),var(--cut-l))] sm:px-6">
-          <p className="text-[1.05rem] leading-relaxed text-white/90">
+          <p className="text-balance text-[1.05rem] leading-relaxed text-white/90">
             Stand any piece in a field below Table Mountain, then set the weather yourself: sun,
             wind, rain, snow or hail.
           </p>
-          <button onClick={() => onNavigate('experience')} className="btn-on-dark">Go out to the field</button>
+          <button onClick={() => onNavigate('experience')} className="btn-on-dark">Open the experience</button>
         </div>
       </Cut>
 
@@ -464,7 +487,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           <h2 className="film-display film-tall uppercase" style={{ fontSize: 'clamp(3.2rem, 8vw, 8.6rem)' }}>
             There is a jacket in this picture.
           </h2>
-          <p className="mt-4 max-w-[34rem] text-[1.05rem] leading-relaxed text-white/85">
+          <p className="mt-4 max-w-[34rem] text-pretty text-[1.05rem] leading-relaxed text-white/85">
             It only shows when the page moves. Ghost is an anti-computer-vision capsule: three
             pieces in dazzle, a print that breaks up the outline of whoever is inside it.
           </p>
@@ -494,12 +517,12 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
         <div>
           <div className="gutter grid gap-x-10 gap-y-2 pb-7 text-[0.95rem] leading-relaxed text-white lg:grid-cols-[1fr_auto] lg:items-end lg:pb-8">
-            <p className="max-w-[46rem]">
-              The photographs are from the campaign and show pieces that are not for sale here. The
-              six pieces are digital samples, rendered from their own sewing patterns.
+            <p className="max-w-[46rem] text-balance">
+              The six pieces are digital samples, rendered from their own sewing patterns.
             </p>
             <p className="flex flex-wrap gap-x-6 gap-y-1">
-              A/W 41. Est. Cape Town MCMLXXXIV <span className="font-jp" lang="ja">バディントン</span>
+              <span>Est. Cape Town MCMLXXXIV</span>
+              <span className="whitespace-nowrap">A/W 41. <span className="ml-1 font-jp" lang="ja">バディントン</span></span>
             </p>
           </div>
           <SoundRow />

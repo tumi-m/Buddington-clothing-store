@@ -177,7 +177,8 @@ h1, h2, h3 {
      70%   names of garments, sections of a form or table, words of the bar
      100%  actions and running text
      112%  headlines, the product title and the heads of panels
-   Two home headlines, about cloth and about cover, are set at 62% on purpose. */
+   Two home headlines, about cloth and about cover, are set at 62% on purpose, and
+   the two lines of the Ghost page that are cut by strips at 125%. */
 .gauge {
   font-stretch: var(--calm, 70%);
   word-spacing: 0.1em;
@@ -336,11 +337,8 @@ h1, h2, h3 {
 .film-scrim-lead {
   background: radial-gradient(120% 90% at 0% 100%, rgba(11,13,18,0.82) 0%, rgba(11,13,18,0.5) 38%, rgba(11,13,18,0) 68%);
 }
-.film-scrim-band {
-  background: linear-gradient(0deg, rgba(11,13,18,0.9) 0%, rgba(11,13,18,0.62) 38%, rgba(11,13,18,0) 62%);
-}
 .film-scrim-trail {
-  background: radial-gradient(110% 90% at 100% 100%, rgba(11,13,18,0.85) 0%, rgba(11,13,18,0.55) 40%, rgba(11,13,18,0) 70%);
+  background: radial-gradient(44% 46% at 100% 100%, rgba(11,13,18,0.86) 0%, rgba(11,13,18,0.66) 50%, rgba(11,13,18,0) 100%);
 }
 
 /* The peak's last line: present for assistive tech from the start, shown to
@@ -504,12 +502,14 @@ input[type="range"]::-moz-range-thumb {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
+  align-content: start;
   column-gap: 1rem;
   row-gap: 0.3rem;
   padding: 1rem;
   font-size: 0.92rem;
 }
-.piece-name   { font-size: clamp(1.15rem, 6cqw, 3.1rem); }
+.piece { --name: clamp(1.15rem, 6cqw, 3.1rem); }
+.piece-name   { font-size: var(--name); }
 .piece-price  { font-size: clamp(0.95rem, 3cqw, 1.5rem); white-space: nowrap; }
 .piece-colour { grid-column: 1 / -1; }
 .piece-open::after {
@@ -522,14 +522,46 @@ input[type="range"]::-moz-range-thumb {
   outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
+/* The two actions under a piece. */
+.piece-acts { display: grid; grid-template-columns: 2fr 3fr; }
+.piece-act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.piece-act + .piece-act { border-left-width: 1px; }
+@container (max-width: 22rem) {
+  .piece-acts { grid-template-columns: minmax(0, 1fr); }
+  .piece-act + .piece-act { border-left-width: 0; border-top-width: 1px; }
+}
 @container (max-width: 15rem) {
   .piece-cap { grid-template-columns: minmax(0, 1fr); }
-  .piece-elements { padding-inline: 0.75rem; font-stretch: 84%; }
+  .piece-badge { display: block; }
+}
+@container (max-width: 11.5rem) {
+  .piece-cap { padding-inline: 0.75rem; }
+  .piece-act { padding-inline: 0.75rem; font-size: 0.86rem; font-stretch: 84%; }
 }
 @media (min-width: 1024px) {
   .piece-field { min-height: 33rem; }
   .piece-field-lead { min-height: 28rem; }
-  .piece-cap { padding: 1.1rem 1.5rem 1.25rem; }
+  /* Cells of different widths set their names in different sizes. What a smaller name
+     lacks in height (its baseline is 0.81em down) is put above it, so all of a row
+     stand on one line. */
+  .piece-cap { padding: calc(1.1rem + (3.1rem - var(--name)) * 0.81) 1.5rem 1.25rem; }
+  .piece-act { padding-inline: 1.5rem; }
+}
+/* Until the narrowest of three cells has room for both actions, none of them does. */
+@media (min-width: 1024px) and (max-width: 1407px) {
+  .piece-field:not(.piece-field-lead) ~ .piece-acts { grid-template-columns: minmax(0, 1fr); }
+  .piece-field:not(.piece-field-lead) ~ .piece-acts > * + * { border-left-width: 0; border-top-width: 1px; }
 }
 
 /* ── Product page ────────────────────────────────────────────────────────── */
@@ -661,6 +693,40 @@ input[type="range"]::-moz-range-thumb {
   white-space: nowrap;
 }
 .strips-negative .ghost-title { transform: translateY(-0.05em); }
+/* The mark on the control that closes them: four strips of a square, or the square. */
+.strip-mark {
+  --shut: 1;
+  --gap: calc(14.3% * var(--shut));
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  background: currentColor;
+  -webkit-mask: linear-gradient(90deg, #000 14.3%, transparent 14.3% calc(14.3% + var(--gap)), #000 calc(14.3% + var(--gap)) 42.9%, transparent 42.9% calc(42.9% + var(--gap)), #000 calc(42.9% + var(--gap)) 71.5%, transparent 71.5% calc(71.5% + var(--gap)), #000 calc(71.5% + var(--gap)));
+  mask: linear-gradient(90deg, #000 14.3%, transparent 14.3% calc(14.3% + var(--gap)), #000 calc(14.3% + var(--gap)) 42.9%, transparent 42.9% calc(42.9% + var(--gap)), #000 calc(42.9% + var(--gap)) 71.5%, transparent 71.5% calc(71.5% + var(--gap)), #000 calc(71.5% + var(--gap)));
+  transition: --shut 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[aria-pressed='true'] > .strip-mark { --shut: 0; }
+/* The last words of the page, in the letters of its first. Each line meets both of
+   the page's margins by size: the ink of NOW is 2.99em wide and of MOVE. 3.91em,
+   and both start 0.08em in from the edge of their box. */
+.ends { container-type: inline-size; }
+.ghost-end {
+  --side: max(var(--gutter), var(--cut-l), var(--cut-r));
+  --line: calc(100cqw - 2 * var(--side));
+  display: block;
+  padding: 4.6cqw 0 0 var(--side);
+  font-weight: 800;
+  font-stretch: 125%;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ghost-end > span { display: block; margin-left: -0.08em; letter-spacing: -0.045em; line-height: 0.76; font-size: calc(var(--line) / 3.91); }
+.ghost-end > span:first-child { font-size: calc(var(--line) / 2.99); }
+.strips-negative .ghost-end { transform: translateY(-0.6cqw); }
+.ends:focus-within .strips { --shut: 0; }
+@media (hover: hover) {
+  .ends:hover .strips { --shut: 0; }
+}
 
 /* ── Form cells ──────────────────────────────────────────────────────────
    The whole cell is the field, so the whole cell takes the focus ring. */

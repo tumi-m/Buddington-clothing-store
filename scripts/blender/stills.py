@@ -33,9 +33,18 @@ SAMPLES = {
 # Where the macro looks: point on the cloth (x, y, metres) and width of view.
 DETAIL = {  # x, y of a feature worth a close look, and how wide the frame is, in metres
     'obsidian-coat': (.015, .93, .19), 'void-jacket': (-.165, 1.36, .24), 'dusk-trousers': (-.10, .965, .22),
-    'ashford-blazer': (.01, 1.09, .22), 'monolith-knit': (-.02, 1.44, .24), 'verge-overshirt': (-.13, 1.245, .22),
+    'ashford-blazer': (.003, 1.141, .116), 'monolith-knit': (-.02, 1.44, .24), 'verge-overshirt': (-.13, 1.245, .22),
     'ghost-01': (.0, 1.28, .34), 'ghost-02': (-.03, 1.36, .34), 'ghost-03': (.0, .86, .34),
 }
+
+# Each macro stands a little to the right at f/5.6 unless it says otherwise: that
+# side offset and the stop it takes. The blazer shows both of its fronts, and
+# the far one turns away: from the side, wide open, its weave blurs along the
+# rows and the denoiser wipes the rest. So: nearly square on, and stopped down.
+STAND = {'ashford-blazer': (-.09, 32)}
+# A worked buttonhole and a horn button, for the piece whose macro is about them:
+# panel, centre of the button (pattern metres), its radius, and where the hole ends.
+HOLE = {'ashford-blazer': ('front+1', .0, 1.084, .0105, .0225)}
 
 # Dark cloth is metered for itself, as a photographer would, in stops.
 LIFT = {'obsidian-coat': .6, 'void-jacket': .4, 'monolith-knit': .5, 'dusk-trousers': .3}
@@ -96,13 +105,22 @@ def cloth(kind):
         t = .62 + .42 * nap + .30 * felt + .22 * stray + .55 * pale + .18 * (mill - .5) + .08 * (a - .5)
         return h, t * 1.12 / t.mean()
     if kind == 'mohair':
-        w = np.abs(np.sin(u * 110 * np.pi)); q = np.abs(np.sin(v * 96 * np.pi))
-        over = ((u * 110).astype(int) + (v * 96).astype(int)) % 2
-        plain = np.where(over == 0, w ** .6 * (.6 + .4 * q), q ** .6 * (.6 + .4 * w))
-        slub = noise(24, 9)[:, :1] * .5 + noise(160, 10)[:1, :] * .5
-        f = fibres(9000, 9, .6, 6)
-        h = .62 * plain + .3 * f + .1 * c
-        return h, .84 + .12 * plain + .30 * f + .16 * (slub - .5) + .10 * (np.where(over == 0, noise(110, 12)[:1, :], noise(96, 13)[:, :1]) - .5)
+        # Hopsack: twisted yarns laid in pairs, two over and two under. No yarn is
+        # quite straight or quite as thick as the next, and long hair lies over it.
+        x = u * 146 + .34 * (noise(26, 51) - .5) + .20 * (noise(100, 52) - .5)
+        y = v * 128 + .34 * (noise(24, 53) - .5) + .20 * (noise(94, 54) - .5)
+        i, j = np.floor(x * 2), np.floor(y * 2)
+        s, r = x * 2 - i, y * 2 - j                               # across a warp yarn, across a weft yarn
+        over = (np.floor(x) + np.floor(y)) % 2 == 0
+        a_, l_ = np.where(over, s, r), np.where(over, y, x)       # across and along whichever lies on top
+        round_ = np.sqrt(np.clip(1 - (2 * a_ - 1) ** 2, 0, 1))
+        arch = np.sin(np.pi * (l_ - np.floor(l_))) ** .55
+        twist = .5 + .5 * np.sin((l_ * 2.6 + a_ * 1.1) * T)
+        yarn = np.where(over, np.random.default_rng(12).random(292)[i.astype(int) % 292], np.random.default_rng(13).random(256)[j.astype(int) % 256])
+        f = fibres(24000, 9, .5, 6)
+        h = round_ * (.40 + .24 * arch) * (.70 + .30 * twist) + .26 * f + .05 * c
+        t = .68 + .17 * round_ * (.4 + .6 * arch) + .09 * twist * round_ + .24 * f + .12 * (yarn - .5) + np.where(over, .025, -.025)
+        return h, t * .985 / t.mean()
     if kind in ('merino', 'fleece'):
         cols, rows = (30, 40) if kind == 'merino' else (96, 124)
         x = (u * cols) % 1 - .5
@@ -243,7 +261,7 @@ def materials(s, me, tmp, height, tone):
             # contact shadow under a turned edge: what makes a lapel legible on pale cloth
             ao = n('AmbientOcclusion', _samples=6, Distance=.011).outputs[1]
             c = n('Mix', _data_type='RGBA', _blend_type='MULTIPLY', i0=1.0, i6=c, i7=n('MapRange', i0=ao, i1=.35, i2=.95, i3=.30, i4=1.0).outputs[0]).outputs[2]
-        depth = dict(melton=.00050, mohair=.00042, merino=.0016, fleece=.00045, waxed=.00040, shell=.00030, twill=.00042)[s['weave']]
+        depth = dict(melton=.00050, mohair=.00032, merino=.0016, fleece=.00045, waxed=.00040, shell=.00030, twill=.00042)[s['weave']]
         L.new(n('Bump', Strength=1.0, Distance=depth, Height=rise).outputs[0], p.inputs['Normal'])
         L.new(c, p.inputs['Base Color'])
         p.inputs['Roughness'].default_value = .5 if key == 'lining' else s['rough']
@@ -293,6 +311,19 @@ def seamlines(d):
         y = np.arange(q[on, 1].min(), q[on, 1].max(), .0003)
         out['seam'].append(np.c_[np.full(len(y), at) + o[0], y + o[1], np.full(len(y), i * 9.0)])
     return {k: np.concatenate(v) for k, v in out.items() if v}
+
+
+def edges_cut(d, uv, thick):
+    """The rim that joins cloth to facing leaves the drape with one place in the
+    pattern for both its sides, which close to is a smear of drawn-out yarn. Give
+    it its real width across the turn. Each edge of it is four points in a row."""
+    f, uv = d['f'], uv.copy()
+    k = np.arange(int(d['shell_f']), len(f) - 1)
+    a = f[k, 0]
+    k = a[(f[k] == np.c_[a, a + 2, a + 1]).all(1) & (f[k + 1] == np.c_[a, a + 3, a + 2]).all(1) & (d['kind'][a] == 1)]
+    e = uv[k + 1] - uv[k]; e = np.c_[e[:, 1], -e[:, 0]] / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9) * thick
+    uv[k + 2] += e; uv[k + 3] += e
+    return uv
 
 
 def redrawn(ob, d):
@@ -377,6 +408,123 @@ def fuzz(ob, s, at, wide, tilt=.42):
     return o
 
 
+def on_cloth(ob, d, panel):
+    """A function from pattern space to the finished cloth: place and normal."""
+    from scipy.interpolate import LinearNDInterpolator
+    me, i = ob.data, list(d['names']).index(panel)
+    off = np.array([(i * .37) % 1, (i * .61) % 1])
+    pan = np.empty(len(me.polygons), np.int32); me.attributes['piece'].data.foreach_get('value', pan)
+    size = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', size)
+    uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['uv'].data.foreach_get('uv', uv)
+    v = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', v)
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co)
+    no = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('normal', no)
+    uv = uv.reshape(-1, 2) - off
+
+    def at(q):
+        q = np.asarray(q, float)
+        m = (np.repeat(pan, size) == i) & (np.abs(uv - q.mean(0)) < np.ptp(q, axis=0) / 2 + .012).all(1)
+        k, first = np.unique(v[m], return_index=True)
+        n = LinearNDInterpolator(uv[m][first], np.c_[co.reshape(-1, 3)[k], no.reshape(-1, 3)[k]])(q)
+        return n[:, :3], n[:, 3:] / np.linalg.norm(n[:, 3:], axis=1, keepdims=True)
+    return at
+
+
+def threads(name, runs, radius, colour, rough=.5):
+    """Sewing thread: every run a list of points, drawn as round strands."""
+    from scipy.interpolate import CubicSpline
+    runs = [CubicSpline(np.linspace(0, 1, len(q)), q)(np.linspace(0, 1, max(len(q) * 3, 9))) for q in runs]
+    hc = bpy.data.hair_curves.new(name); hc.add_curves([len(q) for q in runs])
+    p = np.concatenate(runs)
+    hc.attributes['position'].data.foreach_set('vector', p.astype(np.float32).ravel())
+    rad = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT')
+    rad.data.foreach_set('value', np.full(len(p), radius, np.float32))
+    mat = bpy.data.materials.new(name); mat.use_nodes = True
+    b = mat.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = tuple(colour) + (1,)
+    b.inputs['Roughness'].default_value = rough; b.inputs['Sheen Weight'].default_value = .2
+    hc.materials.append(mat)
+    o = bpy.data.objects.new(name, hc); bpy.context.scene.collection.objects.link(o)
+
+
+def buttonhole(ob, d, s, panel, bx, by, r, end):
+    """The buttonhole worked by hand and the horn button through it. The hole runs
+    from under the button, away from the front edge, to a bar of its own thread."""
+    at = on_cloth(ob, d, panel)
+    rng = np.random.default_rng(4)
+    silk = lin(s['outer']) * .50
+
+    def lift(q, h):
+        p, n = at(q); return p + n * np.asarray(h)[:, None]
+    purl, half, runs = .00034, .00175, []
+    for side in (1, -1):
+        for x in np.arange(bx + .002, end, .00040):
+            x += rng.normal(0, .00003); w = half + rng.normal(0, .00007)
+            y = by + side * np.array([w + .0001, w, (w + purl) * .55, purl + .0001, purl * .4])
+            runs.append(lift(np.c_[x + np.array([-.00005, 0, 0, .00004, .00018]), y], [-.0002, .00022, .00048, .00050, .00010]))
+        # the knots of the stitches lie along the lip as one twisted cord
+        a = np.arange(bx + .002, end, .00007)
+        for turn in (0, np.pi):
+            ph = a / .00042 * np.pi + turn
+            runs.append(lift(np.c_[a, by + side * (purl + .00012 * np.cos(ph))], .00052 + .00012 * np.sin(ph)))
+    for x in np.arange(end - .0001, end + .0012, .00030):          # the bar that stops the hole
+        w = half + rng.normal(.0001, .00006)
+        runs.append(lift(np.c_[x + rng.normal(0, .00003, 5), by + np.array([-w - .0001, -w, 0, w, w + .0001])], [-.0002, .0003, .00078, .0003, -.0002]))
+    threads('silk', runs, .000185, silk)
+    # the cut itself, dark between its two lips
+    a = np.linspace(bx, end, 60)
+    v = np.r_[lift(np.c_[a, np.full(60, by - purl)], np.full(60, .0001)), lift(np.c_[a, np.full(60, by + purl)], np.full(60, .0001))]
+    me = bpy.data.meshes.new('cut'); me.from_pydata(v.tolist(), [], [(i, i + 1, i + 61, i + 60) for i in range(59)])
+    mat = bpy.data.materials.new('cut'); mat.use_nodes = True
+    mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.01, .009, .008, 1)
+    me.materials.append(mat); bpy.context.scene.collection.objects.link(bpy.data.objects.new('cut', me))
+
+    # The button on the drape is a plain disc. Close to, it is turned horn with
+    # four holes, sewn along the line of the buttonhole.
+    me = ob.data
+    kind = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', kind)
+    size = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', size)
+    v = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', v)
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    p, n = at(np.array([[bx, by], [bx + .001, by], [bx, by + .001]]))
+    n = n[0]; e1 = p[1] - p[0]; e1 -= n * (e1 @ n); e1 /= np.linalg.norm(e1); e2 = np.cross(n, e1); base = p[0] + n * .0024
+    old = np.unique(v[np.repeat(kind, size) == 6])
+    co[old] = base - n * .012; me.vertices.foreach_set('co', co.ravel()); me.update()
+    from scipy.interpolate import PchipInterpolator
+    t, hole, gap = .0042, .00088, .00190
+    prof = PchipInterpolator([0, .55, .66, .78, .88, .96, 1.0], np.array([.52, .54, .66, .92, 1.0, .90, .62]) * t)
+    rings, m = np.r_[np.linspace(.0001, .52, 70), np.linspace(.53, 1, 44)], 256
+    th = np.linspace(0, 2 * np.pi, m, endpoint=False)
+    R, A = np.meshgrid(rings, th, indexing='ij')
+    X, Y, Z = R * r * np.cos(A), R * r * np.sin(A), prof(R)
+    for hx in (-gap, gap):
+        for hy in (-gap, gap):
+            q = np.hypot(X - hx, Y - hy) / hole
+            k = np.clip((1.12 - q) / .26, 0, 1); Z = Z - .0021 * k * k * (3 - 2 * k)
+    X, Y, Z = np.vstack([X, X[-1:] * .995, X[-1:] * .93]), np.vstack([Y, Y[-1:] * .995, Y[-1:] * .93]), np.vstack([Z, Z[-1:] * .5, Z[-1:] * 0])
+    place = lambda x, y, z: base + x[..., None] * e1 + y[..., None] * e2 + z[..., None] * n
+    P = place(X, Y, Z).reshape(-1, 3); k = len(X)
+    f = [(i * m + j, (i + 1) * m + j, (i + 1) * m + (j + 1) % m, i * m + (j + 1) % m) for i in range(k - 1) for j in range(m)]
+    f.append(tuple(range(m)))
+    b = bpy.data.meshes.new('horn'); b.from_pydata(P.tolist(), [], f); b.update()
+    b.polygons.foreach_set('use_smooth', [True] * len(f))
+    mat = bpy.data.materials.new('horn'); mat.use_nodes = True
+    N = Nodes(mat.node_tree); pb = mat.node_tree.nodes['Principled BSDF']
+    pos = N('Mapping', Vector=N('NewGeometry').outputs[0], Scale=(170, 170, 620), Rotation=(.3, .7, .4)).outputs[0]
+    vein = N('TexNoise', Vector=pos, Scale=1.0, Detail=5.0, Distortion=1.1).outputs[0]
+    dark, pale = lin(s['metal']) * .45, lin(s['metal']) * np.array([2.3, 1.9, 1.5])
+    mat.node_tree.links.new(N('Mix', _data_type='RGBA', i0=N('MapRange', i0=vein, i1=.42, i2=.70, i3=0.0, i4=1.0).outputs[0], i6=tuple(dark) + (1,), i7=tuple(pale) + (1,)).outputs[2], pb.inputs['Base Color'])
+    pb.inputs['Roughness'].default_value = .30; pb.inputs['Specular IOR Level'].default_value = .5
+    b.materials.append(mat); bpy.context.scene.collection.objects.link(bpy.data.objects.new('horn', b))
+    top, runs = float(prof(0)), []
+    for hy in (-gap, gap):
+        for o in (-.00042, -.00014, .00014, .00042):
+            x = np.array([-gap - .0001, -gap + .0001, -gap * .45, 0, gap * .45, gap - .0001, gap + .0001])
+            z = top + np.array([-.0014, -.0001, .00036, .00044, .00036, -.0001, -.0014]) + (.00016 if abs(o) < .0002 else 0)
+            runs.append(place(x + rng.normal(0, .00002, 7), hy + o + rng.normal(0, .00003, 7), z))
+    threads('sewn', runs, .00017, silk)
+
+
 def aim(ob, eye, at):
     ob.location = eye
     ob.rotation_euler = (mathutils.Vector(at) - mathutils.Vector(eye)).to_track_quat('-Z', 'Y').to_euler()
@@ -390,6 +538,8 @@ def main():
     s = SAMPLES[name]
     d = np.load(src)
     x, f, kind, uv = d['x'], d['f'], d['kind'].astype(int), d['uv']
+    if name in HOLE:                                       # the one macro with a cut edge in the middle of it
+        uv = edges_cut(d, uv, .0034)
     # Shell, edge and lining share borders but not vertices. Welded, the edge turns
     # as one rolled piece; loose, smoothing pulls the borders apart into teeth.
     first, weld = np.unique(np.round(x * 2e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)[1:]
@@ -421,11 +571,17 @@ def main():
     me.attributes.new('crease_edge', 'FLOAT', 'EDGE').data.foreach_set(
         'value', np.array([.45 if (min(a, b), max(a, b)) in sewn else 0 for a, b in ends.reshape(-1, 2).tolist()], np.float32))
     redrawn(ob, d)
+    if name in HOLE:
+        buttonhole(ob, d, s, *HOLE[name])
 
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam
     rig = bpy.data.objects.new('rig', None); sc.collection.objects.link(rig)
     mid = float(B[:, 2].min() + B[:, 2].max()) / 2
     # One large window high on the left, a card opposite, a strip behind each shoulder.
+    # On the smooth cloths (shell and waxed) the strip on the right turns the edge
+    # of a sleeve white, which is lost on a white page. In the pictures now in
+    # public/renders that edge of void-jacket, verge-overshirt and ghost-01 was held
+    # down afterwards, towards the cloth just inside it. A new render needs it again.
     for loc, e, sx, sy in (((-2.3, -2.0, 2.9), 150, 1.3, 1.9), ((2.7, -1.7, 1.2), 26, 2.2, 2.2), ((-1.5, 2.1, 2.3), 62, .5, 1.8), ((1.9, 1.9, 2.0), 90, .5, 1.8)):
         l = bpy.data.lights.new('a', 'AREA'); l.energy = e; l.shape = 'RECTANGLE'; l.size, l.size_y = sx, sy
         lo = bpy.data.objects.new('a', l); sc.collection.objects.link(lo); aim(lo, loc, (0, 0, mid)); lo.parent = rig
@@ -449,15 +605,17 @@ def main():
             z = x[near, 2].max() if len(near) else .1
             c.type = 'PERSP'; c.lens = 100; c.sensor_fit = 'HORIZONTAL'; c.sensor_width = 36
             dist = wide * 100 / 36
-            aim(cam, (px + dist * .20, -z - dist * .96, py + dist * .10), (px, -z, py))
-            c.dof.use_dof = True; c.dof.focus_distance = dist; c.dof.aperture_fstop = 5.6
+            turn, stop = STAND.get(name, (.20, 5.6))
+            aim(cam, (px + dist * turn, -z - dist * .96, py + dist * .10), (px, -z, py))
+            c.dof.use_dof = True; c.dof.focus_distance = dist; c.dof.aperture_fstop = stop
             rig.rotation_euler = (0, 0, 0); r.film_transparent = True
             sc.view_settings.exposure = .35 + LIFT.get(name, 0)
             hairs = fuzz(ob, s, (px, -z, py), wide) if 'fuzz' in s else None
+            sc.cycles.adaptive_threshold = .012 if name in HOLE else .035     # let no yarn be taken for noise
         else:
             c.type = 'PERSP'; c.sensor_fit = 'VERTICAL'; c.sensor_height = 24; c.dof.use_dof = False
             D = 5.2; c.lens = 24 * D / (H / PXM)
-            sc.view_settings.exposure = .35
+            sc.view_settings.exposure = .35; sc.cycles.adaptive_threshold = .035
             t = dict(front=.10, back=np.pi - .10, side=-1.12)[view]
             aim(cam, (np.sin(t) * D, -np.cos(t) * D, mid + .10), (0, 0, mid))
             rig.rotation_euler = (0, 0, t); r.film_transparent = True
@@ -468,7 +626,7 @@ def main():
             bpy.data.objects.remove(hairs)
         if view == 'detail':
             fog = Image.new('RGBA', im.size, '#e6e8ec'); fog.alpha_composite(im.convert('RGBA'))
-            fog.convert('RGB').save(f'{out}/{name}-detail.webp', quality=84, method=6)
+            fog.convert('RGB').save(f'{out}/{name}-detail.webp', quality=64 if name in HOLE else 84, method=6)     # its weave is most of the weight
         else:
             im.save(f'{out}/{name}-{view}.webp', quality=88, alpha_quality=95, method=6)
             if view == 'front':

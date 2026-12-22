@@ -154,7 +154,7 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
               </p>
             </div>
 
-            <p className="mt-4 max-w-[34rem] shrink-0 text-[1.08rem] leading-relaxed text-ink">{product.description}</p>
+            <p className="mt-4 max-w-[34rem] shrink-0 text-balance text-[1.08rem] leading-relaxed text-ink">{product.description}</p>
           </div>
 
           {/* Size: required before a piece can go in the bag. */}
@@ -216,7 +216,7 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
             onClick={() => onViewInElements(product.id)}
             className="buy-row gutter ring-in min-h-[3.25rem] w-full shrink-0 text-left text-[0.95rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper"
           >
-            View in the elements
+            Try it in the weather
           </button>
         </div>
       </div>
@@ -283,7 +283,7 @@ function Spec({ product }: { product: Product }) {
             <dt className="text-[1.15rem] font-extrabold uppercase leading-none tracking-[-0.01em] [font-stretch:70%] sm:text-[1.5rem] lg:pl-10 lg:text-[2rem]">
               {r.label}
             </dt>
-            <dd className="max-w-[38rem] text-[1.02rem] leading-snug sm:text-[1.2rem] lg:px-10">{r.value}</dd>
+            <dd className="max-w-[38rem] text-balance text-[1.02rem] leading-snug sm:text-[1.2rem] lg:px-10">{r.value}</dd>
           </div>
         ))}
         <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-4 gutter py-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-2 lg:gap-x-px lg:px-0 lg:py-5">

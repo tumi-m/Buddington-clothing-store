@@ -189,7 +189,7 @@ export default function App() {
               />
             )}
             {view === 'product' && !product && <MissingProduct onBack={backToCollection} />}
-            {view === 'ghost' && <GhostCapsule />}
+            {view === 'ghost' && <GhostCapsule onViewInElements={enterExperience} />}
           </main>
         </div>
       )}

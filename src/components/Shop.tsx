@@ -91,7 +91,7 @@ export function Shop({ filter, onFilter, onOpenProduct, onNavigate, onViewInElem
           </div>
 
           <div className="mt-7 max-w-[27rem] lg:mt-0">
-            <p className="text-[1rem] leading-relaxed text-mute">
+            <p className="text-balance text-[1rem] leading-relaxed text-mute">
               Cut for weight and drape. Open a piece for its cloth and sizes, or take it straight
               out into the weather.
             </p>
@@ -130,7 +130,7 @@ export function Shop({ filter, onFilter, onOpenProduct, onNavigate, onViewInElem
           Not sure how it hangs?
         </h2>
         <div className="mt-10 flex flex-col items-start gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <p className="max-w-[30rem] text-[1.05rem] leading-relaxed text-white">
+          <p className="max-w-[30rem] text-balance text-[1.05rem] leading-relaxed text-white">
             Put any piece out in live wind, rain, snow or hail.
           </p>
           <button
@@ -176,7 +176,10 @@ function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements 
     <article
       className={`piece cell-in relative flex flex-col ${GROUND[product.ground]} ${half ? 'col-span-1' : 'col-span-2'} ${span}`}
     >
-      <div className={`piece-field relative flex-1 overflow-hidden ${lead ? 'piece-field-lead' : ''}`}>
+      {/* Only the lead cell stretches its picture. The others keep it to one height,
+          so that names and prices in a row start on one line, and what a piece has
+          to say beyond them goes below. */}
+      <div className={`piece-field relative overflow-hidden ${lead ? 'piece-field-lead flex-1' : ''}`}>
         <AssetPlate
           src={product.renders.front}
           label={`${product.code} / FRONT`}
@@ -196,7 +199,7 @@ function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements 
 
       {/* The name's hit area covers the whole cell (::after); the two controls
           are its siblings and sit above it, so nothing nests. */}
-      <div className="piece-cap">
+      <div className={`piece-cap ${lead ? '' : 'flex-1'}`}>
         <h2 className="min-w-0">
           <button type="button" onClick={onOpen} className="piece-open text-left">
             <span className="gauge piece-name block font-extrabold uppercase leading-[0.95] tracking-[-0.025em]">
@@ -208,28 +211,30 @@ function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements 
         <p className={`piece-colour ${quiet}`}>
           <span className="mr-3">{product.colorway}</span>
           {badgeTone !== 'none' && (
-            <span className={`mr-1 inline-block whitespace-nowrap font-semibold ${badgeTone === 'signal' ? 'text-signal' : ink ? 'text-accent-light' : 'text-accent-deep'}`}>
+            <span className={`piece-badge mr-1 inline-block whitespace-nowrap font-semibold ${badgeTone === 'signal' ? 'text-signal' : ink ? 'text-accent-light' : 'text-accent-deep'}`}>
               {product.badge === 'LAST PIECE' ? 'Last piece' : 'New'}
             </span>
           )}
         </p>
       </div>
-      <div className={`relative z-10 flex items-stretch border-t ${rule}`}>
+      {/* Side by side where the cell has room for both, one over the other where it
+          has not, so that every cell says the same two things in full. */}
+      <div className={`piece-acts relative z-10 border-t ${rule}`}>
         <button
           type="button"
           onClick={quickAdd}
           aria-label={`Add ${product.name} to bag`}
-          className={`ring-in w-12 border-r text-[1.4rem] font-light leading-none transition-colors duration-150 hover:bg-accent-deep hover:text-white lg:w-14 ${rule}`}
+          className={`piece-act ring-in transition-colors duration-150 hover:bg-accent-deep hover:text-white ${rule}`}
         >
-          +
+          Add to bag <span aria-hidden="true">+</span>
         </button>
         <button
           type="button"
           onClick={onViewInElements}
-          aria-label={`View ${product.name} in the elements`}
-          className={`piece-elements ring-in min-h-[2.75rem] flex-1 px-4 text-left text-[0.86rem] font-semibold transition-colors duration-150 lg:px-6 ${ink ? 'hover:bg-paper hover:text-ink' : 'hover:bg-ink hover:text-paper'}`}
+          aria-label={`Try ${product.name} in the weather`}
+          className={`piece-act ring-in transition-colors duration-150 ${rule} ${ink ? 'hover:bg-paper hover:text-ink' : 'hover:bg-ink hover:text-paper'}`}
         >
-          In the elements
+          Try it in the weather <span aria-hidden="true">→</span>
         </button>
       </div>
     </article>

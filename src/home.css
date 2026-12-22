@@ -22,12 +22,61 @@
 @media (min-width: 640px) { .film { --gutter: 2rem; } }
 @media (min-width: 1024px) { .film { --gutter: 2.5rem; } }
 
+/* ── Stand still ─────────────────────────────────────────────────────────────
+   On a screen that is taller than wide the headline is two lines, each sized so
+   that it is --line wide: 3.813 and 3.382 are their widths in ems. Together they
+   are 0.422 of --line high. They hang off the photograph, not off the screen: the
+   crown of his head is 19.95% of the way down it, and the second line ends --over
+   below that, behind him. Where that leaves less than --air under the bar, the
+   photograph starts lower. */
+.hero {
+  --tall: max(100svh - 4rem, 560px);
+  --line: calc(100vw - 2 * max(var(--gutter), var(--cut-l), var(--cut-r)));
+  --air: clamp(1.6rem, 4vw, 2.6rem);
+  --over: calc(var(--line) * 0.075);
+  --drop: max(0px, (var(--air) + var(--line) * 0.422 - var(--over) - var(--tall) * 0.1995) / 0.8005);
+  height: var(--tall);
+}
+.hero-wide { display: none; }
+.hero-film { position: absolute; inset: var(--drop) 0 0; }
+.hero-shade {
+  position: absolute;
+  inset: calc(var(--drop) * -1) 0 auto;
+  height: calc(var(--drop) + 38%);
+  background: linear-gradient(#0b0d12 var(--drop), rgb(11 13 18 / 0.62) 45%, rgb(11 13 18 / 0.5) 72%, transparent);
+}
+.hero-foot {
+  position: absolute;
+  inset: auto 0 0;
+  height: 14rem;
+  background: linear-gradient(to top, rgb(11 13 18 / 0.92), rgb(11 13 18 / 0.72) 8.5rem, transparent);
+}
+.hero-stack {
+  position: absolute;
+  bottom: calc(80.05% - var(--over));
+  left: calc(50% - var(--line) / 2);
+  white-space: nowrap;
+}
+/* A line is as high as its capitals. Tracking is in ems, so it is set again here. */
+.hero-stack > span { display: block; font-size: calc(var(--line) / 3.813); letter-spacing: -0.035em; line-height: 0.6875; }
+.hero-stack > span + span { font-size: calc(var(--line) / 3.382); margin-top: calc(var(--line) * 0.038); }
+.hero-note { max-width: 7rem; }
+/* A phone on its side has no height to spare: the lines keep to his shoulders. */
+@media (max-width: 767px) and (orientation: landscape) { .hero { --line: calc(var(--tall) * 0.55); } }
+@media (max-width: 359px) { .hero .btn-on-dark { padding-inline: 1rem; } }
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .hero { --drop: 0px; }
+  .hero-wide { display: block; }
+  .hero-tall { display: none; }
+  .hero-note { max-width: none; }
+}
+
 /* ── Lines set to the measure ────────────────────────────────────────────────
    Each is sized off its own column, so its longest line leaves the same margin
    on the right as on the left at every width. The divisor is that line's width
    in ems at its resting stretch. */
 .rush-type,
-.texture-type,
+.cloth-type,
 .final-type { container-type: inline-size; }
 
 /* The line that is late. The rush squeezes the letters, and the size answers so
@@ -50,12 +99,12 @@
 /* The same family with the width let all the way in: for the lines that talk
    about cloth and cover rather than about the street. */
 .film-display.film-tall { font-stretch: 62%; letter-spacing: -0.025em; word-spacing: 0.17em; line-height: 0.84; }
-/* The room under the line is for the comma: a reveal clips to its own box. */
-.texture-line { font-size: calc(100cqw / 3.42); padding-bottom: 0.16em; margin-bottom: -0.16em; }
-.texture-line > span { display: block; }
+/* Tracking is in ems of whoever sets it, so a line sized off its column sets its own. */
+.cloth-line { font-size: calc(100cqw / 2.8); letter-spacing: -0.025em; word-spacing: 0.08em; }
+.cloth-line > span { display: block; }
 @media (min-width: 640px) {
-  .texture-line { font-size: calc(100cqw / 7.335); white-space: nowrap; }
-  .texture-line > span { display: inline; }
+  .cloth-line { font-size: calc(100cqw / 7.26); white-space: nowrap; }
+  .cloth-line > span { display: inline; }
 }
 
 .final-type button { font-size: calc(100cqw / 8.48); }
@@ -63,17 +112,40 @@
 /* ── Cloth ───────────────────────────────────────────────────────────────── */
 .cloth { --gale: 112%; }
 .cloth + .cloth { border-left: 1px solid rgb(255 255 255 / 0.35); }
+/* The cloth, the piece, then what it costs and the way in. Side by side they are
+   two rows, with the price under the word that opens, so the two never meet. */
+.cloth-cap {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.75rem;
+  background: #0b0d12;
+}
+@media (max-width: 379px) {
+  .cloth-cap { padding-inline: 0.6rem; font-stretch: 84%; }
+  .cloth-name { --calm: 62%; letter-spacing: -0.01em; word-spacing: 0.05em; }
+}
+.cloth-name { font-size: clamp(1.05rem, 1.8vw, 1.8rem); font-weight: 700; line-height: 1.2; }
+.cloth-piece { font-size: 0.84rem; line-height: 1.35; color: rgb(255 255 255 / 0.78); }
+.cloth-price { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; margin-top: 0.35rem; font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.35; }
+@media (min-width: 640px) {
+  .cloth-cap { grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: baseline; padding: 0.9rem 1.25rem 1rem; }
+  .cloth-name { grid-column: 1 / -1; }
+  .cloth-piece { font-size: clamp(0.9rem, 1.1vw, 1.1rem); }
+  .cloth-price { margin-top: 0; font-size: clamp(1.05rem, 1.5vw, 1.5rem); }
+}
+@media (min-width: 1024px) { .cloth-cap { padding-inline: 2.5rem; } }
 
 /* ── Everyone kept walking ───────────────────────────────────────────────────
    On a tall screen the photograph starts lower and the line sits above his head.
    On a wide one the line stands to the left of it, in the space that is really
    there: half the screen, less half a head, less the margins. */
-.peak { --peak-h: max(140svh - 5.6rem, 728px); --drop: clamp(3.2rem, 9vw, 6.5rem); }
+.peak { --peak-h: max(140svh - 5.6rem, 728px); --type: clamp(1.9rem, 9.6vw, 6.4rem); --drop: calc(1rem + var(--type) * 1.7); }
 .peak-film { position: absolute; inset: var(--drop) 0 0; overflow: hidden; }
 .peak-scrim { inset: 0 0 auto; height: 24%; background: linear-gradient(#0b0d12, rgb(11 13 18 / 0.35) 45%, transparent); }
-.peak-line { width: 100%; padding: 1.1rem max(var(--gutter), var(--cut-r)) 0 max(var(--gutter), var(--cut-l)); font-size: clamp(2rem, 9.6vw, 6.4rem); }
+.peak-line { width: 100%; padding: 3rem max(var(--gutter), var(--cut-r)) 0 max(var(--gutter), var(--cut-l)); font-size: var(--type); }
 .peak-line > span:first-child { display: block; }
-@media (min-width: 640px) { .peak-line { padding-top: 1.5rem; } }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
   .peak { --drop: 0px; --head: max(0.102 * var(--peak-h), 5.45vw); }
   .peak-scrim { width: 62%; height: 62%; background: radial-gradient(100% 100% at 0 0, rgb(11 13 18 / 0.82), rgb(11 13 18 / 0.6) 45%, transparent); }
@@ -198,8 +270,13 @@
 @media (max-aspect-ratio: 1/1) { video.gale-film { height: 82%; bottom: auto; object-position: 53% 100%; } }
 @media (max-width: 639px) { video.gale-film { height: 76%; object-position: 57% 100%; } }
 
-/* The glass is lit from within its own picture; the picture has no edge. */
+/* The glass is lit from within its own picture; the picture has no edge. Its
+   letters run from 7.2% to 97.4% of the way across, so the file is moved by half
+   the difference: what is centred is what is seen. */
 .glass-mark {
-  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent);
-  mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent);
+  transform: translateX(-2.3%);
+  -webkit-mask: linear-gradient(transparent, #000 22%, #000 70%, transparent), linear-gradient(90deg, #000 97.6%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, #000 22%, #000 70%, transparent), linear-gradient(90deg, #000 97.6%, transparent);
+  mask-composite: intersect;
 }
