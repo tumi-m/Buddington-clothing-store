@@ -103,7 +103,7 @@ export function UI(p: UIProps) {
     let said = ''
     const tick = () => {
       shown += (gauge.current - shown) * 0.12
-      name.current?.style.setProperty('--w', String(Math.round(62 + Math.min(1, shown / 12) * 63)))
+      name.current?.style.setProperty('--w', String(Math.round(62 + Math.min(1, shown / 27) * 63)))
       const text = shown.toFixed(1)
       if (speed.current && text !== said) speed.current.textContent = said = text
       raf = requestAnimationFrame(tick)

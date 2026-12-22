@@ -44,7 +44,9 @@ const COVER = /* glsl */ `
   float coverAt(vec2 p) {
     vec2 q = p - vec2(.18, -.04); vec2 a = vec2(q.x - q.y * .2, q.y + q.x * .2) / vec2(.74, .40), b = (p - uBlow.xy) / vec2(.66, .56);
     // Under cloud there is no shadow to deepen, only a wide faint one.
-    return (.80 * exp(-dot(a, a)) + .62 * exp(-dot(b, b))) * (1. - .58 * uCloud * uCloud);
+    // What stands on the ground darkens it close to, whatever the sky does.
+    vec2 c = (p - uBlow.xy) / .30;
+    return (.80 * exp(-dot(a, a)) + .62 * exp(-dot(b, b))) * (1. - .58 * uCloud * uCloud) + .26 * uCloud * uCloud * exp(-dot(c, c));
   }`
 
 export function Nature({ quality }: NatureProps) {
@@ -120,7 +122,11 @@ function Ground() {
           float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
           float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }
           ${COVER}`)
-        .replace('#include <aomap_fragment>', 'float cover = coverAt(vAt.xz); reflectedLight.indirectSpecular *= 1. - .52 * pool; reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= 1. - .82 * cover;')
+        .replace('#include <aomap_fragment>', `float cover = coverAt(vAt.xz);
+          // The sky is not all it reflects: low down there are reeds in the way.
+          vec3 back = reflect(normalize(vAt - cameraPosition), normalize((vec4(normal, 0.) * viewMatrix).xyz));
+          float reeds = .10 + .16 * n2(vec2(atan(back.x, back.z) * 9., 3.)) + .07 * n2(vec2(atan(back.x, back.z) * 41., 7.));
+          reflectedLight.indirectSpecular *= mix(1., mix(.20, .60, smoothstep(reeds - .05, reeds + .06, back.y)), smoothstep(0., .5, pool)); reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= 1. - .82 * cover;`)
         .replace('#include <map_fragment>', `
           // A second, larger, turned copy hides the tile.
           vec2 turned = mat2(.83, .56, -.56, .83) * vMapUv * 0.37 + 0.31;
@@ -139,17 +145,20 @@ function Ground() {
           diffuseColor.rgb *= g;`)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
+          // A film of water fills the grain of wet earth.
+          normal = normalize(mix(normal, nonPerturbedNormal, .72 * uWet));
           if (pool > .01) {
             vec2 rip = vec2(0.);
             for (int k = 0; k < 2; k++) {
-              vec2 q = vAt.xz * (4.6 + float(k) * 2.3) + float(k) * 3.7, id = floor(q);
+              vec2 q = vAt.xz * (3.1 + float(k) * 1.9) + float(k) * 3.7, id = floor(q);
               float r = h2(id), tt = fract(uTime * (1.1 + r * .6) + r * 9.);
               vec2 c = q - id - .5 - (vec2(h2(id + 5.), h2(id + 9.)) - .5) * .5;
               float l = length(c), w = l - tt * .42;
-              rip += normalize(c + 1e-4) * sin(w * 40.) * exp(-w * w * 300.) * (1. - tt) * .34;
+              rip += normalize(c + 1e-4) * sin(w * 40.) * exp(-w * w * 300.) * (1. - tt) * .20;
             }
-            float close = (1.0 - smoothstep(3., 9., length(vAt - cameraPosition)));
-            normal = normalize(mix(normal, normalize((viewMatrix * vec4(rip.x * close, 1., rip.y * close, 0.)).xyz), pool));
+            // Finer than a pixel a ring is only glitter, so it is let go before that.
+            float close = 1. - smoothstep(.006, .022, length(fwidth(vAt.xz)));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(rip.x * close, 1., rip.y * close, 0.)).xyz), smoothstep(0., .35, pool)));
           }`)
         .replace('#include <roughnessmap_fragment>', `
           float roughnessFactor = mix(.96, .30, damp_ * smoothstep(.35, .75, n2(vAt.xz * 1.6 + 2.)));
@@ -400,10 +409,10 @@ function Flora({ quality }: NatureProps) {
           diffuseColor.a *= 1. + clamp(log2(max(px.x, px.y)), 0., 4.) * .28;
           // No plant is sawn off level: it goes into the ground stem by stem.
           float stem = n2(vec2(vLeaf.x * 46., 3.) + vRnd * 57.) * .65 + n2(vec2(vLeaf.x * 11., 9.) + vRnd * 31.) * .35;
-          diffuseColor.a *= smoothstep(-.012, .012, vLeaf.y - (.04 + .19 * stem * stem) * (1. - .75 * uSnow));
-          diffuseColor.rgb *= mix(.30, 1.08, smoothstep(.02, .42, vLeaf.y)) * mix(.62, .92, vRnd) * mix(1., .80, uWet);
+          diffuseColor.a *= smoothstep(-.012, .012, vLeaf.y - mix(.04 + .19 * stem * stem, .03 + .15 * n2(vec2(vLeaf.x * 5., 1.) + vRnd * 19.) + .05 * stem, uSnow));
+          diffuseColor.rgb *= mix(.30 + .45 * uSnow, 1.08, smoothstep(.02, .42, vLeaf.y)) * mix(.62, .92, vRnd) * mix(1., .80, uWet);
           // Snow lies in clumps on whatever will hold it.
-          float held = smoothstep(.40, .74, n2(vLeaf * vec2(15., 24.) + vRnd * 23.) * .55 + n2(vLeaf * vec2(52., 83.) + 7.) * .45 + .12 * vT);
+          float held = smoothstep(.47, .80, .62 * (1. - smoothstep(.04, .32, vLeaf.y)) + n2(vLeaf * vec2(15., 24.) + vRnd * 23.) * .55 + n2(vLeaf * vec2(52., 83.) + 7.) * .45 + .12 * vT);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .83, .90), uSnow * held * .85);`)
         .replace('#include <normal_fragment_begin>', `
           vec2 nt = texture2D(uNor, vMapUv).rg * 2. - 1.;

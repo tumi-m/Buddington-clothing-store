@@ -34,7 +34,15 @@ const FRAGMENT = /* glsl */ `
       if (uLand > 0.5) {
         vec2 uv = farUv(d);
         vec3 air = mix(uHaze, clearSky(normalize(vec3(d.x, 0.03, d.z))) * vec3(0.84, 0.97, 1.13), 0.62) * uSkyPower;
-        vec4 m = landStrip(uFarA, uFarL, uv, 0.55 + uFog * 62.0, air);
+        vec4 m = landStrip(uFarA, uFarL, uv, 0.55 + uFog * mix(62.0, 40.0, max(uWet, uSnow)), air);
+        // In rain and snow the cloud base comes down over the top of it, ragged, and
+        // what is left below keeps its cliffs.
+        float low = max(uWet, uSnow);
+        if (low > 0.01) {
+          vec2 q = vec2(uv.x * 46.0 - uDrift * 7.0, uv.y * 15.0);
+          float rag = fbm(q) * 0.65 + fbm(q * 2.6 + uDrift * 5.0) * 0.35;
+          m.a *= 1.0 - low * 0.97 * smoothstep(0.395, 0.52, uv.y + (rag - 0.5) * 0.17);
+        }
         // The tablecloth: south-easter cloud pouring over the flat summit.
         float cloth = smoothstep(0.50, 0.64, uCloud) * (1.0 - smoothstep(0.80, 1.0, uCloud));
         if (cloth > 0.01) {

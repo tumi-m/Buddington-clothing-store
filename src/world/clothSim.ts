@@ -42,10 +42,14 @@ const SUBSTEPS = 5
 const GRAVITY = 9.81
 const NEAR = 3 // capsules considered per point
 // Below the hip, where cloth hangs clear of the wearer:
+// Cloth on a wearer is not a sail: it leaks, it is held at the neck, and the body
+// parts the stream before it arrives. It feels this much of the air going by.
+const FELT = 0.435
 const SPILL = 1 // how much harder it is thrown about at gale
 const STREAM = 0.9 // how strongly the lee side is drawn out downwind
 const HEM_SLACK = 0.14 // metres further it may travel before the rest holds it back
 const HEM_EASE = 0.3 // how much less it wants to hang straight
+const BATTEN = 0.4 // how much a run of cloth resists curling up, times its body squared
 const TUCK = 0.018 // metres that covered cloth is drawn in
 
 export class ClothSim {
@@ -67,6 +71,9 @@ export class ClothSim {
   private readonly linkLen: Float32Array
   private readonly linkSoft: Float32Array
   private readonly stretchCount: number
+  private readonly battens: Uint16Array
+  private readonly battenLen: Float32Array
+  private readonly battenSoft: number
   private readonly pairs: Uint16Array
   private readonly pairLen: Float32Array
   private readonly capIndex: Uint8Array
@@ -146,6 +153,9 @@ export class ClothSim {
       this.linkSoft[i] = 0.015 + 0.16 * spec.body * spec.body
     })
     for (let i = 0; i < total; i++) this.linkLen[i] = this.gap(this.links[i * 2], this.links[i * 2 + 1])
+    this.battens = this.findBattens(keys)
+    this.battenLen = Float32Array.from({ length: this.battens.length / 2 }, (_, i) => this.gap(this.battens[i * 2], this.battens[i * 2 + 1]))
+    this.battenSoft = BATTEN * spec.body * spec.body
     this.pairLen = new Float32Array(this.pairs.length / 2)
     for (let i = 0; i < this.pairLen.length; i++) this.pairLen[i] = this.gap(this.pairs[i * 2], this.pairs[i * 2 + 1])
 
@@ -200,6 +210,35 @@ export class ClothSim {
     this.frame0 = new Float32Array(n * 9)
     for (let i = 0; i < n; i++) this.buildFrame(i, [...near[i]], normal)
     this.writeBones()
+  }
+
+  /** Straight runs of three edges. A bend link only sees one crease at a time, and
+   *  a heavy cloth resists the whole curve: without these it folds like paper. */
+  private findBattens(keys: number[]): Uint16Array {
+    const near: number[][] = Array.from({ length: this.n }, () => [])
+    for (const key of keys) {
+      const a = Math.floor(key / 65536), b = key % 65536
+      near[a].push(b); near[b].push(a)
+    }
+    const r = this.rest
+    const onward = (from: number, at: number) => {
+      const [fx, fy, fz] = [0, 1, 2].map(k => r[at * 3 + k] - r[from * 3 + k])
+      let best = 0.88 * Math.hypot(fx, fy, fz)
+      let next = -1
+      for (const j of near[at]) {
+        const [x, y, z] = [0, 1, 2].map(k => r[j * 3 + k] - r[at * 3 + k])
+        const along = (x * fx + y * fy + z * fz) / Math.hypot(x, y, z)
+        if (along > best) { best = along; next = j }
+      }
+      return next
+    }
+    const runs = new Set<number>()
+    near.forEach((js, i) => js.forEach(j => {
+      const k = onward(i, j)
+      const l = k < 0 ? -1 : onward(j, k)
+      if (l >= 0 && l !== i) runs.add(Math.min(i, l) * 65536 + Math.max(i, l))
+    }))
+    return Uint16Array.from([...runs].flatMap(key => [Math.floor(key / 65536), key % 65536]))
   }
 
   private triArea(a: number, b: number, c: number): number {
@@ -373,7 +412,7 @@ export class ClothSim {
     return o
   }
 
-  /** `air(x, y, z)` is the wind speed in m/s at a point; dir is horizontal. */
+  /** `air(x, y, z)` is the speed of the air in m/s at a point; dir is horizontal. */
   step(dt: number, dirX: number, dirZ: number, air: (x: number, y: number, z: number) => number) {
     this.spare = Math.min(this.spare + dt, 1 / 20)
     while (this.spare >= 1 / 60) {
@@ -408,7 +447,7 @@ export class ClothSim {
       // Flutter: eddies a hand wide, shed faster as the air speeds up.
       // The stream itself comes in shoves, a second or so apart.
       const shove = 1 + 0.20 * Math.sin(time * 5.1 + cy * 1.1) + 0.14 * Math.sin(time * 8.3 + cx * 2.0 + 1.3)
-      const s = air(cx, cy, cz) * shove
+      const s = air(cx, cy, cz) * FELT * shove
       const eddy = Math.sin(cy * 17 + this.phase * (3 + s * 1.5)) * Math.sin(cx * 13 - cz * 15 + this.phase * (2.2 + s * 1.1))
       // Cloth facing downstream sits in the wearer's lee.
       const facing = (nx * dirX + nz * dirZ) / l
@@ -478,7 +517,7 @@ export class ClothSim {
   }
 
   private solve() {
-    const { p, links, linkLen, linkSoft, pairs, pairLen } = this
+    const { p, links, linkLen, linkSoft, battens, battenLen, pairs, pairLen } = this
     for (let i = 0, k = 0; i < linkLen.length; i++, k += 2) {
       const a = links[k] * 3, b = links[k + 1] * 3
       const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2]
@@ -486,6 +525,16 @@ export class ClothSim {
       let w = linkSoft[i]
       if (i < this.stretchCount && d < linkLen[i]) w = 0.45 // cloth resists pulling far more than pushing
       const c = ((d - linkLen[i]) / d) * 0.5 * w
+      p[a] += dx * c; p[a + 1] += dy * c; p[a + 2] += dz * c
+      p[b] -= dx * c; p[b + 1] -= dy * c; p[b + 2] -= dz * c
+    }
+    // A batten only pushes. Pulling is the edges' business.
+    for (let i = 0; i < battenLen.length; i++) {
+      const a = battens[i * 2] * 3, b = battens[i * 2 + 1] * 3
+      const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2]
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-12
+      if (d >= battenLen[i]) continue
+      const c = ((d - battenLen[i]) / d) * 0.5 * this.battenSoft
       p[a] += dx * c; p[a + 1] += dy * c; p[a + 2] += dz * c
       p[b] -= dx * c; p[b + 1] -= dy * c; p[b + 2] -= dz * c
     }

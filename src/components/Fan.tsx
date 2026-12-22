@@ -7,7 +7,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { persist } from '../world/persist'
-import { moodUniforms } from '../world/mood'
+import { live as mood, moodUniforms } from '../world/mood'
 import { MACHINE, machineSpeed, WIND_DIR } from '../world/wind'
 
 /** What an eye sees of blades at speed: a dark, faintly banded disc. */
@@ -56,6 +56,8 @@ export function Fan({ room }: { room: number }) {
             .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
               roughnessFactor = mix(roughnessFactor, roughnessFactor * .45, uWet); diffuseColor.rgb *= mix(1., .8, uWet);
               float cap = ${turning ? '0.' : 'uSnow * smoothstep(.52, .70, vUp + .10 * sin(vOwn.x * 31. + vOwn.z * 23.) * sin(vOwn.z * 47.))'};
+              // And it has drifted against whatever stands in it.
+              cap = max(cap, uSnow * (1. - smoothstep(.0, .045, vOwn.y - .035 - .03 * sin(vOwn.x * 17. + 1.) * sin(vOwn.z * 21.))));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .84, .90), cap); roughnessFactor = mix(roughnessFactor, .85, cap);`)
             .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - cap;')
         }
@@ -85,6 +87,8 @@ export function Fan({ room }: { room: number }) {
       spun.current.blade.opacity = 1 - 0.80 * k
       spun.current.blade.depthWrite = k < 0.5
     }
+    // Lying snow takes its castors in.
+    if (scene) scene.position.y = -0.03 * mood.snow
     // A machine this size shivers on its stand at full power.
     if (head.current) head.current.rotation.z = Math.sin(clock.elapsedTime * 47) * 0.0016 * s * s
   })

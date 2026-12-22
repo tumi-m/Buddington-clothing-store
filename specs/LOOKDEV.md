@@ -58,11 +58,16 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
 - Grass varies in height, hue, lean and density by clump. Tips are lighter.
 - Water reflects the actual sky and mountain, breaks up near the bank, and darkens
   looking down.
-- Ground contact everywhere: the garment casts a real shadow, legs sit in grass.
+- Ground contact everywhere: the garment casts a real shadow, legs sit in grass,
+  and lying snow takes in whatever stands in it.
+- Standing water is still and broad with a few rings on it. Fine sparkle is frost.
+- Rain and snow cloud comes down over the summit. No outline is ruled on the sky.
+- Under rain cloud a silk lights the garment. A black jacket is not a hole.
 
 ## Motion
 
 - Cloth: heavy pieces swing late and settle late; light ones snap at the hem.
+  A heavy cloth resists a whole curve, not only a crease: it never folds like card.
   Pressed flat on the windward side, open on the lee. Never rubbery. A sleeve has an
   arm in it, and one front stays over the other until the wind parts them.
 - Gusts arrive as an event: you see them cross the grass, then the garment moves.
@@ -98,4 +103,5 @@ Home has a voice; Collection, Product, Ghost and the bag did not. One system:
   its own back, side and macro beside it. Campaign photographs stay on Home, where
   a line says that what they show is not for sale. Labelled as digital samples.
 - **The trial.** Each piece can be held at gale for six seconds. It is ticked on the
-  rail when it has been, and only then.
+  rail when it has been, and only then. Gale is the Beaufort word and means it: air
+  passes the garment at 17.2 m/s or more, on average, once the machine is at the mark.

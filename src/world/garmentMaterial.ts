@@ -200,7 +200,8 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture, print
         float stitched = kind == 0 && !inside ? lineAt(hem, .021, .0006, px) : 0.;
         tone *= 1. - .62 * valley - .30 * stitched; tone *= 1. + .10 * ridge;
         float soak = uWet * (inside ? .15 : smoothstep(-.35, .55, vUp + .55 * cutNoise(vRest * 7.)));
-        tone *= mix(1., .46, soak);
+        // Wet cloth darkens, but black has nowhere left to go.
+        tone *= mix(1., mix(.74, .46, smoothstep(.02, .22, dot(tone, vec3(.30, .59, .11)))), soak);
         // Rain runs off waxed cloth and stands on it in beads.
         float bead = uWet * uBead * (inside ? 0. : smoothstep(.80, .88, cutNoise(vRest * vec3(290., 230., 290.))) * smoothstep(.42, .75, cutNoise(vRest * 23.) + .4 * vUp));
         tone *= 1. + .55 * bead;
@@ -225,6 +226,11 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture, print
         vec3 card = normalize((viewMatrix * vec4(.50, .10, .86, 0.)).xyz);
         float facing = .5 + .5 * dot(normal, card);
         reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * (uHaze * uSkyPower * 4. + uSun * uSunPower * .12) * facing * sqrt(max(facing, 0.));
+        // Under rain cloud the crew hold a silk over it, high and to the left, or a
+        // dark jacket is only a hole in the weather.
+        vec3 silk = normalize((viewMatrix * vec4(-.52, .58, .63, 0.)).xyz);
+        float lit = max(0., .25 + .75 * dot(normal, silk));
+        reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * uHaze * uSkyPower * uWet * 5.5 * lit * lit;
         reflectedLight.indirectDiffuse *= open * mix(.94, 1., smoothstep(.015, .16, dot(diffuseColor.rgb, vec3(.30, .59, .11))));
         reflectedLight.indirectSpecular *= open;
         reflectedLight.directDiffuse *= mix(1., open, .35);
