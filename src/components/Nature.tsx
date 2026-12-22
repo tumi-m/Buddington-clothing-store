@@ -1,602 +1,479 @@
 // FILE: src/components/Nature.tsx
-// Lush pastoral ground for the experience scene: green grass, daisies,
-// coloured flowers, trees, bushes, a pond with lily pads, rocks, and low-poly
-// hippos & cows. Replaces the old grey windtunnel floor (which washed out the
-// white fan). All geometry is built from 3D primitives — no image assets.
-//
-// NOTE: this is a deliberate departure from the restrained Buddington house
-// grammar, per the user's explicit "luscious nature" direction. The grass
-// tint adapts to the weather + day-night toggle.
+// The place: a vlei under Table Mountain. Pasture, reeds, water, and the
+// animals that belong there. Nothing here is posed for the camera; the garment
+// is standing in somewhere that was already going on without it.
 
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { Weather, DayNight } from '../types'
-
-const GROUND_Y = -2.2
-
-function rand(min: number, max: number): number { return min + Math.random() * (max - min) }
-function pick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)] }
-
-// Grass base colour per weather / day-night — keeps the ground "adaptable".
-function grassTone(weather: Weather, dayNight: DayNight): string {
-  if (dayNight === 'night') return '#1f3320'
-  switch (weather) {
-    case 'sunny': return '#4f8a3a'
-    case 'windy': return '#4a7f37'
-    case 'rain':  return '#36582b'
-    case 'snow':  return '#7e9a6e'
-    case 'hail':  return '#2f4a25'
-  }
-}
+import { Fauna } from './Fauna'
+import { skyDrift } from './SkyDome'
+import { moodUniforms } from '../world/mood'
+import { LAND_GLSL, SKY_GLSL, SKY_UNIFORMS_GLSL } from '../world/sky.glsl'
+import { groundAt, seeded, shoreZ, TERRAIN_GLSL, WATER } from '../world/terrain'
+import { useLand } from '../world/useLand'
+import { MACHINE, WIND_GLSL, windUniforms } from '../world/wind'
 
 interface NatureProps {
-  weather: Weather
-  dayNight: DayNight
-  quality?: 'high' | 'low'
+  quality: 'high' | 'low'
 }
 
-export function Nature({ weather, dayNight, quality = 'high' }: NatureProps) {
-  const grass = grassTone(weather, dayNight)
+type Cell = { name: string; kind: string; uv: [number, number, number, number]; width: number; height: number }
+
+/** Light through a leaf, added to the standard material's direct light. */
+const LEAF_LIGHT = /* glsl */ `
+  #include <lights_physical_pars_fragment>
+  uniform float uWet, uSnow;
+  void RE_Direct_Leaf(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 cN, const in PhysicalMaterial m, inout ReflectedLight r) {
+    RE_Direct_Physical(L, P, N, V, cN, m, r);
+    float through = pow(clamp(dot(-V, L.direction) * 0.5 + 0.5, 0.0, 1.0), 5.0);
+    float wrap = clamp(0.5 - 0.5 * dot(N, L.direction), 0.0, 1.0);
+    r.directDiffuse += L.color * m.diffuseColor * vec3(1.05, 1.12, 0.55) * (through * 0.55 + wrap * 0.13) * vThrough;
+  }
+  #undef RE_Direct
+  #define RE_Direct RE_Direct_Leaf
+`
+
+export function Nature({ quality }: NatureProps) {
   return (
     <group>
-      {/* Ground plane */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, GROUND_Y, 0]} receiveShadow>
-        <planeGeometry args={[90, 90]} />
-        <meshStandardMaterial color={grass} roughness={1} />
-      </mesh>
-
-      <GrassField base={grass} swayWeather={weather} quality={quality} />
-      <Daisies quality={quality} />
-      <Flowers quality={quality} />
-      <Trees />
-      <Bushes />
-      <Rocks />
-      <Pond position={[-7, GROUND_Y, -3.5]} />
-      <Cattails center={[-7, -3.5]} />
-      {quality !== 'low' && <Butterflies />}
-      <Hippo position={[-5.2, GROUND_Y, -2.4]} rotation={-0.3} />
-      <Hippo position={[-8.4, GROUND_Y, -5.2]} rotation={0.7} scale={0.82} />
-      <Cow position={[6.5, GROUND_Y, -2.5]} rotation={-0.5} />
-      <Cow position={[8.8, GROUND_Y, 1.6]} rotation={0.4} scale={0.9} />
+      <Water />
+      <NearBank />
+      <Suspense fallback={null}>
+        <Ground />
+        <Grass count={quality === 'high' ? 62000 : 22000} span={15} />
+        <Grass count={quality === 'high' ? 34000 : 12000} span={52} coarse />
+        <Flora quality={quality} />
+      </Suspense>
+      <Fauna />
     </group>
   )
 }
 
-// ── Grass blades (instanced for density) ──────────────────────────────────────
-function GrassField({ base, swayWeather, quality }: { base: string; swayWeather: Weather; quality?: 'high' | 'low' }) {
-  const ref = useRef<THREE.InstancedMesh>(null)
-  const COUNT = quality === 'low' ? 200 : 700
-  const dummy = useMemo(() => new THREE.Object3D(), [])
-  const timeRef = useRef(0)
-  const blades = useMemo(() => Array.from({ length: COUNT }, () => {
-    const a = Math.random() * Math.PI * 2
-    const r = rand(2.5, 28)
-    return {
-      x: Math.cos(a) * r,
-      z: Math.sin(a) * r,
-      rot: Math.random() * Math.PI,
-      s: rand(0.5, 1.4),
-      phase: Math.random() * Math.PI * 2,
+// ── Ground ──────────────────────────────────────────────────────────────────
+
+function Ground() {
+  const [map, normalMap] = useLoader(THREE.TextureLoader, ['/world/ground-albedo.webp', '/world/ground-normal.webp'])
+  const { geometry, material } = useMemo(() => {
+    for (const t of [map, normalMap]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.anisotropy = 8
     }
-  }), [COUNT])
-
-  useLayoutEffect(() => {
-    if (!ref.current) return
-    blades.forEach((b, i) => {
-      dummy.position.set(b.x, GROUND_Y + b.s * 0.25, b.z)
-      dummy.rotation.set(0, b.rot, 0)
-      dummy.scale.set(b.s, b.s, b.s)
-      dummy.updateMatrix()
-      ref.current!.setMatrixAt(i, dummy.matrix)
-    })
-    ref.current.instanceMatrix.needsUpdate = true
-  }, [blades, dummy])
-
-  useFrame((_, delta) => {
-    if (!ref.current) return
-    if (swayWeather !== 'windy' && swayWeather !== 'rain' && swayWeather !== 'hail') return
-    timeRef.current += Math.min(delta, 0.05)
-    const t = timeRef.current
-    const intensity = swayWeather === 'hail' ? 0.15 : swayWeather === 'rain' ? 0.08 : 0.12
-    blades.forEach((b, i) => {
-      dummy.position.set(b.x, GROUND_Y + b.s * 0.25, b.z)
-      dummy.rotation.set(
-        Math.sin(t * 1.2 + b.phase) * intensity,
-        b.rot + Math.sin(t * 0.5 + b.phase) * intensity * 0.3,
-        Math.cos(t * 0.9 + b.phase) * intensity * 0.5
-      )
-      dummy.scale.set(b.s, b.s, b.s)
-      dummy.updateMatrix()
-      ref.current!.setMatrixAt(i, dummy.matrix)
-    })
-    ref.current.instanceMatrix.needsUpdate = true
-  })
-
-  return (
-    <instancedMesh ref={ref} args={[undefined, undefined, COUNT]} frustumCulled={false}>
-      <coneGeometry args={[0.035, 0.5, 4]} />
-      <meshStandardMaterial color={base} roughness={0.95} />
-    </instancedMesh>
-  )
-}
-
-// ── Daisies ────────────────────────────────────────────────────────────────────
-const DAISY_COLORS = ['#ffffff', '#f4f1ea', '#f0ead6']
-
-function Daisies({ quality }: { quality?: 'high' | 'low' }) {
-  const items = useMemo(() => Array.from({ length: quality === 'low' ? 18 : 55 }, () => {
-    const a = Math.random() * Math.PI * 2
-    const r = rand(3, 24)
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(0.7, 1.2), c: pick(DAISY_COLORS) }
-  }), [quality])
-  return (
-    <>
-      {items.map((d, i) => (
-        <group key={i} position={[d.x, GROUND_Y, d.z]} scale={d.s}>
-          <mesh position={[0, 0.28, 0]}>
-            <cylinderGeometry args={[0.012, 0.016, 0.55, 5]} />
-            <meshStandardMaterial color="#3d6b2f" />
-          </mesh>
-          <mesh position={[0, 0.56, 0]}>
-            <cylinderGeometry args={[0.1, 0.1, 0.015, 12]} />
-            <meshStandardMaterial color={d.c} side={THREE.DoubleSide} />
-          </mesh>
-          <mesh position={[0, 0.575, 0]}>
-            <sphereGeometry args={[0.04, 8, 6]} />
-            <meshStandardMaterial color="#e8b94e" />
-          </mesh>
-        </group>
-      ))}
-    </>
-  )
-}
-
-// ── Coloured flowers (5 petals + golden centre) ────────────────────────────────
-const FLOWER_COLORS = ['#d96a8e', '#e08a3c', '#8a6ad9', '#d93b3b', '#e8c14e', '#5e9ad9']
-
-function Flowers({ quality }: { quality?: 'high' | 'low' }) {
-  const items = useMemo(() => Array.from({ length: quality === 'low' ? 14 : 42 }, () => {
-    const a = Math.random() * Math.PI * 2
-    const r = rand(3.5, 25)
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(0.7, 1.3), c: pick(FLOWER_COLORS) }
-  }), [quality])
-  return (
-    <>
-      {items.map((d, i) => (
-        <group key={i} position={[d.x, GROUND_Y, d.z]} scale={d.s}>
-          <mesh position={[0, 0.3, 0]}>
-            <cylinderGeometry args={[0.014, 0.018, 0.6, 5]} />
-            <meshStandardMaterial color="#3d6b2f" />
-          </mesh>
-          {[0, 1, 2, 3, 4].map(k => {
-            const a = (k / 5) * Math.PI * 2
-            return (
-              <mesh key={k} position={[Math.cos(a) * 0.07, 0.62, Math.sin(a) * 0.07]}>
-                <sphereGeometry args={[0.045, 6, 6]} />
-                <meshStandardMaterial color={d.c} />
-              </mesh>
-            )
-          })}
-          <mesh position={[0, 0.62, 0]}>
-            <sphereGeometry args={[0.04, 6, 6]} />
-            <meshStandardMaterial color="#e8b94e" />
-          </mesh>
-        </group>
-      ))}
-    </>
-  )
-}
-
-// ── Trees ─────────────────────────────────────────────────────────────────────
-function Trees() {
-  const items = useMemo(() => Array.from({ length: 7 }, () => {
-    const a = Math.random() * Math.PI * 2
-    const r = rand(9, 27)
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(0.8, 1.6) }
-  }), [])
-  return (
-    <>
-      {items.map((d, i) => (
-        <group key={i} position={[d.x, GROUND_Y, d.z]} scale={d.s}>
-          <mesh position={[0, 0.7, 0]} castShadow>
-            <cylinderGeometry args={[0.12, 0.18, 1.4, 8]} />
-            <meshStandardMaterial color="#6b4a2a" roughness={1} />
-          </mesh>
-          <mesh position={[0, 1.6, 0]} castShadow>
-            <sphereGeometry args={[0.7, 12, 12]} />
-            <meshStandardMaterial color="#3f6f2f" roughness={1} />
-          </mesh>
-          <mesh position={[0.45, 1.95, 0.1]} castShadow>
-            <sphereGeometry args={[0.5, 12, 12]} />
-            <meshStandardMaterial color="#4f8a3a" roughness={1} />
-          </mesh>
-          <mesh position={[-0.4, 1.85, -0.1]} castShadow>
-            <sphereGeometry args={[0.45, 12, 12]} />
-            <meshStandardMaterial color="#356b27" roughness={1} />
-          </mesh>
-        </group>
-      ))}
-    </>
-  )
-}
-
-// ── Bushes ─────────────────────────────────────────────────────────────────────
-function Bushes() {
-  const items = useMemo(() => Array.from({ length: 10 }, () => {
-    const a = Math.random() * Math.PI * 2
-    const r = rand(4, 27)
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(0.5, 1.1) }
-  }), [])
-  return (
-    <>
-      {items.map((d, i) => (
-        <group key={i} position={[d.x, GROUND_Y, d.z]} scale={d.s}>
-          <mesh position={[0, 0.2, 0]} castShadow>
-            <sphereGeometry args={[0.4, 10, 8]} />
-            <meshStandardMaterial color="#3d6b2f" roughness={1} />
-          </mesh>
-          <mesh position={[0.28, 0.15, 0.1]} castShadow>
-            <sphereGeometry args={[0.3, 10, 8]} />
-            <meshStandardMaterial color="#4f8a3a" roughness={1} />
-          </mesh>
-        </group>
-      ))}
-    </>
-  )
-}
-
-// ── Rocks ──────────────────────────────────────────────────────────────────────
-function Rocks() {
-  const items = useMemo(() => Array.from({ length: 5 }, () => {
-    const a = Math.random() * Math.PI * 2
-    const r = rand(4, 26)
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r, s: rand(0.4, 0.9), r: rand(0, Math.PI) }
-  }), [])
-  return (
-    <>
-      {items.map((d, i) => (
-        <mesh
-          key={i}
-          position={[d.x, GROUND_Y + 0.1 * d.s, d.z]}
-          rotation={[0, d.r, 0]}
-          scale={[d.s, d.s * 0.7, d.s]}
-          castShadow
-          receiveShadow
-        >
-          <dodecahedronGeometry args={[0.3, 0]} />
-          <meshStandardMaterial color="#8a8780" roughness={1} />
-        </mesh>
-      ))}
-    </>
-  )
-}
-
-// ── Pond with lily pads ────────────────────────────────────────────────────────
-function Pond({ position }: { position: [number, number, number] }) {
-  const lilies: [number, number][] = [[0.8, 0.6], [-1.2, -0.5], [1.6, -1.2], [-0.4, 1.5], [1.0, 1.0]]
-  return (
-    <group position={position} scale={[1.4, 1, 1.05]}>
-      {/* water surface */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <circleGeometry args={[3.4, 40]} />
-        <meshStandardMaterial color="#2f6f8f" transparent opacity={0.82} roughness={0.1} metalness={0.3} side={THREE.DoubleSide} />
-      </mesh>
-      {/* muddy shore ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
-        <ringGeometry args={[3.4, 3.95, 40]} />
-        <meshStandardMaterial color="#5a4a2f" roughness={1} side={THREE.DoubleSide} />
-      </mesh>
-      {/* lily pads + blooms */}
-      {lilies.map((p, i) => (
-        <group key={i} position={[p[0], 0.06, p[1]]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.3, 16]} />
-            <meshStandardMaterial color="#3d8a3a" roughness={0.8} side={THREE.DoubleSide} />
-          </mesh>
-          {i % 2 === 0 && (
-            <mesh position={[0.06, 0.04, 0]}>
-              <sphereGeometry args={[0.06, 8, 8]} />
-              <meshStandardMaterial color="#f4f1ea" />
-            </mesh>
-          )}
-        </group>
-      ))}
-    </group>
-  )
-}
-
-// ── Cattails / reeds at the pond edge ──────────────────────────────────────────
-function Cattails({ center }: { center: [number, number] }) {
-  const items = useMemo(() => {
-    const arr: { x: number; z: number; h: number; tilt: number }[] = []
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + rand(-0.2, 0.2)
-      const r = rand(3.7, 4.4)
-      arr.push({ x: center[0] + Math.cos(a) * r, z: center[1] + Math.sin(a) * r, h: rand(1.0, 1.5), tilt: rand(-0.12, 0.12) })
+    map.colorSpace = THREE.SRGBColorSpace
+    // Finer underfoot, coarser toward the haze.
+    const g = new THREE.PlaneGeometry(2, 2, 150, 150)
+    const p = g.attributes.position as THREE.BufferAttribute
+    const uv = g.attributes.uv as THREE.BufferAttribute
+    for (let i = 0; i < p.count; i++) {
+      const spread = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 2.1) * 150
+      const x = spread(p.getX(i))
+      const z = -spread(p.getY(i))
+      p.setXYZ(i, x, groundAt(x, z), z)
+      uv.setXY(i, x / 2.4, -z / 2.4)
     }
-    return arr
-  }, [center])
-  return (
-    <>
-      {items.map((c, i) => (
-        <group key={i} position={[c.x, GROUND_Y, c.z]} rotation={[0, 0, c.tilt]}>
-          {/* green stem */}
-          <mesh position={[0, c.h / 2, 0]} castShadow>
-            <cylinderGeometry args={[0.03, 0.04, c.h, 6]} />
-            <meshStandardMaterial color="#3d6b2f" roughness={1} />
-          </mesh>
-          {/* brown cattail head */}
-          <mesh position={[0, c.h + 0.18, 0]} castShadow>
-            <cylinderGeometry args={[0.045, 0.05, 0.34, 8]} />
-            <meshStandardMaterial color="#5a3a1a" roughness={0.95} />
-          </mesh>
-        </group>
-      ))}
-    </>
-  )
+    g.computeVertexNormals()
+    const m = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.95, normalScale: new THREE.Vector2(0.9, 0.9) })
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow })
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;')
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vAt;
+          uniform float uWet, uSnow;
+          float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+          float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }`)
+        .replace('#include <map_fragment>', `
+          // A second, larger, turned copy hides the tile.
+          vec2 turned = mat2(.83, .56, -.56, .83) * vMapUv * 0.37 + 0.31;
+          float patch_ = n2(vAt.xz * .23) * .6 + n2(vAt.xz * .9 + 5.) * .4;
+          vec3 g = mix(texture2D(map, vMapUv).rgb, texture2D(map, turned).rgb, smoothstep(.35, .65, patch_));
+          g = mix(g, g * vec3(1.30, 1.12, .72), smoothstep(.45, .8, n2(vAt.xz * .11 + 9.)) * .55);
+          float mud = smoothstep(.10, -.28, vAt.y);
+          g = mix(g, vec3(.085, .066, .046) * (.7 + .6 * n2(vAt.xz * 5.)), mud * .92);
+          float damp_ = max(uWet, mud);
+          g *= mix(1., .58, damp_);
+          float lie = smoothstep(.30, .62, uSnow * 1.05 - .42 * n2(vAt.xz * 2.7) + .12 * n2(vAt.xz * 11.)) * (1. - mud);
+          g = mix(g, vec3(.80, .84, .90), lie);
+          diffuseColor.rgb *= g;`)
+        .replace('#include <roughnessmap_fragment>', `
+          float roughnessFactor = mix(.96, .30, damp_ * smoothstep(.35, .75, n2(vAt.xz * 1.6 + 2.)));
+          roughnessFactor = mix(roughnessFactor, .8, lie);`)
+    }
+    return { geometry: g, material: m }
+  }, [map, normalMap])
+  return <mesh geometry={geometry} material={material} receiveShadow />
 }
 
-// ── Butterflies (animated, drifting over the meadow) ──────────────────────────
-const WING_COLORS = ['#d96a8e', '#e8c14e', '#5e9ad9', '#e08a3c', '#b48ad9']
+// ── Grass ───────────────────────────────────────────────────────────────────
 
-function Butterflies() {
-  const groupRefs = useRef<(THREE.Group | null)[]>([])
-  const wingLRefs = useRef<(THREE.Mesh | null)[]>([])
-  const wingRRefs = useRef<(THREE.Mesh | null)[]>([])
-  const timeRef = useRef(0)
-  const COUNT = 6
-  const data = useMemo(() => Array.from({ length: COUNT }, (_, i) => ({
-    cx: rand(-9, 9),
-    cz: rand(-9, 9),
-    cy: rand(0.9, 1.9),
-    ax: rand(2.2, 4.0),     // lissajous radii
-    az: rand(2.2, 4.0),
-    speed: rand(0.25, 0.5),
-    phase: rand(0, Math.PI * 2),
-    flap: rand(9, 13),
-    color: WING_COLORS[i % WING_COLORS.length],
-  })), [])
+/** Blades wrap round the garment, so a field costs the same as a patch. */
+function Grass({ count, span, coarse = false }: { count: number; span: number; coarse?: boolean }) {
+  const blade = useLoader(THREE.TextureLoader, '/world/grass-blade.webp')
+  const { geometry, material } = useMemo(() => {
+    blade.colorSpace = THREE.SRGBColorSpace
+    blade.anisotropy = 4
+    const SEG = coarse ? 2 : 4
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let i = 0; i <= SEG; i++) {
+      const t = i / SEG
+      pos.push(-1, t, 0, 1, t, 0)
+      if (i < SEG) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2)
+    }
+    const g = new THREE.InstancedBufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3))
+    g.setIndex(idx)
+    const rnd = seeded(coarse ? 11 : 5)
+    const at = new Float32Array(count * 4)
+    for (let i = 0; i < count; i++) {
+      at[i * 4] = (rnd() - 0.5) * span
+      at[i * 4 + 1] = (rnd() - 0.5) * span
+      at[i * 4 + 2] = rnd()
+      at[i * 4 + 3] = rnd()
+    }
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4))
+    g.instanceCount = count
 
-  useFrame((_, delta) => {
-    timeRef.current += Math.min(delta, 0.05)
-    const t = timeRef.current
-    data.forEach((d, i) => {
-      const g = groupRefs.current[i]
-      if (g) {
-        g.position.set(
-          d.cx + Math.sin(t * d.speed + d.phase) * d.ax,
-          d.cy + Math.sin(t * d.speed * 1.7 + d.phase) * 0.4,
-          d.cz + Math.cos(t * d.speed * 0.8 + d.phase) * d.az,
-        )
-        g.rotation.y = Math.atan2(Math.cos(t * d.speed + d.phase), -Math.sin(t * d.speed * 0.8 + d.phase))
+    const m = new THREE.MeshStandardMaterial({ map: blade, side: THREE.DoubleSide, roughness: 0.62, alphaTest: 0.35 })
+    m.defines = { ...m.defines, USE_UV: '' }
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, windUniforms, { uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow })
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 aAt;
+          varying float vThrough; varying float vT; varying vec3 vTint;
+          uniform float uSnow;
+          ${WIND_GLSL}
+          ${TERRAIN_GLSL}
+          float hh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+          float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+1.), f.x), f.y); }`)
+        .replace('#include <uv_vertex>', `
+          vec2 base = aAt.xy;
+          float r1 = aAt.z, r2 = aAt.w, t = position.y;
+          float r3 = fract(r1 * 57.31), r4 = fract(r2 * 91.7);
+          vec2 clump = floor(base * 1.7) / 1.7;
+          float cl = nn(base * 1.1 + 3.), big = nn(base * .27 + 8.);
+          base += (vec2(r3, r4) - .5) * .16;
+          float y0 = groundAt(base);
+          float ht = mix(.10, .34, cl * cl) * (.62 + .76 * r1) + .10 * big * step(.72, r2);
+          ${coarse ? 'ht *= 1.18;' : ''}
+          // Trodden where the wearer stands: two feet and nothing else.
+          float feet = min(length((base - vec2(.105, .05)) * vec2(1.15, .72)), length((base - vec2(-.105, .02)) * vec2(1.15, .72)));
+          float tread = smoothstep(.075, .19, feet);
+          float ring = smoothstep(.25, 1.3, length(base));
+          ht *= mix(.38, 1., ring) * mix(.16, 1., tread);
+          ht *= mix(1., .42, exp(-pow(length((base - vec2(${MACHINE.x}, ${MACHINE.z})) / .75), 4.)));
+          float edge = max(abs(base.x), abs(base.y)) / ${(span / 2).toFixed(1)};
+          ht *= ${coarse ? 'smoothstep(1., .8, edge) * smoothstep(5.4, 7.2, length(base))' : 'smoothstep(1., .72, edge)'};
+          ht *= smoothstep(-.17, -.02, y0) * (1. - .45 * uSnow);
+          float wind = windAt(base);
+          float flick = sin(uTime * (5. + 4. * r3) + r4 * 6.28 + base.x * 3.) * .10 * wind;
+          float lean = .22 + .55 * r4;
+          float yaw = r2 * 6.2831;
+          vec2 face = vec2(cos(yaw), sin(yaw));
+          vec2 own = vec2(-face.y, face.x) * lean;
+          vec2 bend = own + WIND_DIR * (wind * (1.0 + .5 * r1) + flick);
+          bend += (vec2(r1, r3) - .5) * (1. - tread) * 3.2;
+          float b = length(bend);
+          vec2 bd = bend / max(b, 1e-4);
+          float th = min(b, 1.45) * t;
+          vec3 spine = vec3(bd.x * ht * t * sin(th * .72), ht * t * cos(th * .72), bd.y * ht * t * sin(th * .72));
+          float w = ${coarse ? '.0085' : '.0034'} * (.75 + .6 * r3);
+          vec3 bladePos = vec3(base.x, y0 - .012, base.y) + spine + vec3(face.x, 0., face.y) * position.x * w;
+          vec3 along = normalize(vec3(bd.x * sin(th), cos(th), bd.y * sin(th)));
+          vec3 bladeN = normalize(cross(vec3(face.x, 0., face.y), along));
+          vT = t;
+          vThrough = smoothstep(.05, .7, t);
+          float dry = smoothstep(.42, .78, big * .75 + r2 * .4);
+          vTint = mix(vec3(.80, 1.02, .58), vec3(1.30, 1.12, .66), dry) * mix(.72, 1.12, cl);
+          float row = floor(r3 * 2. + dry * 1.99);
+          vMapUv = vec2(.02 + t * .96, (row + .5 + position.x * .46) / 4.);`)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(bladeN * sign(dot(bladeN, cameraPosition - bladePos)), vec3(0., 1., 0.), .55));')
+        .replace('#include <begin_vertex>', 'vec3 transformed = bladePos;')
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vTint;')
+        .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
+        .replace('#include <map_fragment>', `
+          #include <map_fragment>
+          diffuseColor.rgb *= vTint * mix(.20, 1.12, smoothstep(0., .75, vT)) * mix(1., .72, uWet);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * smoothstep(.45, .95, vT) * .82);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, uWet);')
+        // Both faces of a blade are lit by the same soft normal.
+        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35, 1., vT);\nreflectedLight.indirectSpecular *= vT * .6;')
+    }
+    return { geometry: g, material: m }
+  }, [blade, count, span, coarse])
+  useEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
+  return <mesh geometry={geometry} material={material} frustumCulled={false} receiveShadow />
+}
+
+// ── Reeds, fynbos, tussocks ─────────────────────────────────────────────────
+
+function useAtlas(): Cell[] | null {
+  const [cells, setCells] = useState<Cell[] | null>(null)
+  useEffect(() => {
+    let live = true
+    fetch('/world/flora.json').then(r => r.json() as Promise<Cell[]>).then(c => { if (live) setCells(c) }).catch(() => undefined)
+    return () => { live = false }
+  }, [])
+  return cells
+}
+
+function plant(cells: Cell[], quality: 'high' | 'low') {
+  const rnd = seeded(41)
+  const of = (...kinds: string[]) => cells.filter(c => kinds.includes(c.kind))
+  const rows: { x: number; y: number; z: number; s: number; c: Cell; flip: number }[] = []
+  const put = (set: Cell[], x: number, z: number, s: number) => {
+    const c = set[Math.floor(rnd() * set.length)]
+    rows.push({ x, y: groundAt(x, z) - 0.03, z, s, c, flip: rnd() < 0.5 ? -1 : 1 })
+  }
+  const share = quality === 'high' ? 1 : 0.55
+  // Reeds stand in the shallows in masses, and leave the water open behind the
+  // garment so there is somewhere for the eye to go.
+  const mass = (x: number) =>
+    Math.max(0, Math.sin(x * 0.43 + 0.9) * 0.6 + Math.sin(x * 1.13) * 0.35 + 0.35) * (1 - Math.exp(-((x + 0.6) ** 2) / 11))
+  for (let i = 0; i < 1500 * share; i++) {
+    const x = -44 + rnd() * 78
+    if (rnd() > mass(x)) continue
+    put(of('reed', 'reed', 'bulrush'), x, shoreZ(x) - 0.2 - rnd() * rnd() * 3.4, 0.78 + rnd() * 0.42)
+  }
+  for (let i = 0; i < 360 * share; i++) {
+    const x = -30 + rnd() * 56
+    put(of('restio', 'tussock', 'cover'), x, shoreZ(x) + 0.3 + rnd() * rnd() * 5, 0.7 + rnd() * 0.6)
+  }
+  for (let i = 0; i < 520 * share; i++) {
+    const a = rnd() * 6.283
+    const d = 3.4 + Math.pow(rnd(), 0.65) * 30
+    const x = Math.cos(a) * d
+    const z = Math.sin(a) * d
+    if (z < shoreZ(x) + 0.6 || Math.hypot(x - MACHINE.x, z - MACHINE.z) < 1.3) continue
+    // Nothing tall between the lens and the cloth.
+    if (z > 0 && Math.abs(x - 0.1) < 0.75 + z * 0.12) continue
+    const shrub = rnd() < 0.16 && d > 7
+    put(shrub ? of('shrub') : of('tussock', 'restio'), x, z, (shrub ? 0.8 : 0.42) + rnd() * 0.5)
+  }
+  return rows
+}
+
+function Flora({ quality }: NatureProps) {
+  const [map, normalMap] = useLoader(THREE.TextureLoader, ['/world/flora-albedo.webp', '/world/flora-normal.webp'])
+  const cells = useAtlas()
+  const built = useMemo(() => {
+    if (!cells) return null
+    map.colorSpace = THREE.SRGBColorSpace
+    map.anisotropy = 8
+    const rows = plant(cells, quality)
+    const SEG = 5
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let i = 0; i <= SEG; i++) {
+      pos.push(-0.5, i / SEG, 0, 0.5, i / SEG, 0)
+      if (i < SEG) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2)
+    }
+    const g = new THREE.InstancedBufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3))
+    g.setIndex(idx)
+    const at = new Float32Array(rows.length * 4)
+    const cell = new Float32Array(rows.length * 4)
+    const size = new Float32Array(rows.length * 3)
+    rows.forEach((r, i) => {
+      at.set([r.x, r.y, r.z, (i * 0.618) % 1], i * 4)
+      cell.set(r.c.uv, i * 4)
+      size.set([r.c.width * r.s, r.c.height * r.s, r.flip], i * 3)
+    })
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4))
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 4))
+    g.setAttribute('aSize', new THREE.InstancedBufferAttribute(size, 3))
+    g.instanceCount = rows.length
+
+    const m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.75, alphaTest: 0.5, alphaToCoverage: true })
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, windUniforms, { uNor: { value: normalMap }, uWet: moodUniforms.uWet, uSnow: moodUniforms.uSnow })
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 aAt, aCell; attribute vec3 aSize;
+          varying float vThrough; varying float vT; varying vec3 vSide; varying float vRnd;
+          ${WIND_GLSL}`)
+        .replace('#include <uv_vertex>', `
+          vec3 to = cameraPosition - aAt.xyz; to.y = 0.; to = normalize(to);
+          float turn = (aAt.w - .5) * .7;
+          to.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * to.xz;
+          vec3 side = vec3(to.z, 0., -to.x);
+          vSide = side * aSize.z; vRnd = aAt.w;
+          float t = position.y;
+          float wind = windAt(aAt.xz);
+          float sway = wind * .30 + sin(uTime * (1.5 + aAt.w) + aAt.w * 40. + t * 1.4) * .045 * (.3 + wind);
+          vec3 put_ = aAt.xyz + side * position.x * aSize.x + vec3(0., t * aSize.y, 0.);
+          float th = sway * t * t * aSize.y;
+          put_.xz += WIND_DIR * th; put_.y -= th * th * .35;
+          vT = t; vThrough = 1.;
+          vMapUv = vec2(mix(aCell.x, aCell.z, position.x * aSize.z + .5), mix(aCell.y, aCell.w, t));`)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = to;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = put_;')
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vSide; varying float vRnd; uniform sampler2D uNor;')
+        .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT.replace('* vThrough;', '* texture2D(uNor, vMapUv).b * 1.5;'))
+        .replace('#include <map_fragment>', `
+          #include <map_fragment>
+          // Distant leaves keep their weight instead of thinning to nothing.
+          vec2 px = fwidth(vMapUv) * 2048.;
+          diffuseColor.a *= 1. + clamp(log2(max(px.x, px.y)), 0., 4.) * .28;
+          diffuseColor.rgb *= mix(.55, 1.08, smoothstep(0., .35, vT)) * mix(.84, 1.14, vRnd) * mix(1., .74, uWet);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * .34 * smoothstep(.1, .9, vT));`)
+        .replace('#include <normal_fragment_begin>', `
+          vec2 nt = texture2D(uNor, vMapUv).rg * 2. - 1.;
+          vec3 fw = cross(vec3(0., 1., 0.), normalize(vSide));
+          if (dot(fw, cameraPosition) < -1e4) fw = -fw;
+          vec3 wn = normalize(normalize(vSide) * nt.x + vec3(0., 1., 0.) * (nt.y * .8 + .35) + normalize(vNormal * mat3(viewMatrix)) * sqrt(max(0., 1. - dot(nt, nt))));
+          vec3 normal = normalize((viewMatrix * vec4(wn, 0.)).xyz); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;`)
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.45, 1., smoothstep(0., .5, vT));\nreflectedLight.indirectSpecular *= .35;')
+    }
+    return { g, m }
+  }, [cells, map, normalMap, quality])
+  useEffect(() => () => { built?.g.dispose(); built?.m.dispose() }, [built])
+  if (!built) return null
+  return <mesh geometry={built.g} material={built.m} frustumCulled={false} receiveShadow />
+}
+
+// ── Water ───────────────────────────────────────────────────────────────────
+
+function Water() {
+  const land = useLand()
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    transparent: true,
+    defines: { CLOUD_OCTAVES: 3 },
+    uniforms: { ...moodUniforms, ...windUniforms, ...land, uDrift: skyDrift, uRain: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec3 vAt;
+      void main() { vAt = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vAt;
+      uniform float uDrift, uRain;
+      ${SKY_UNIFORMS_GLSL}
+      ${SKY_GLSL}
+      ${LAND_GLSL}
+      ${WIND_GLSL}
+      ${TERRAIN_GLSL}
+      vec2 slope(vec2 p, float e) {
+        float a = vnoise(p), b = vnoise(p + vec2(e, 0.)), c = vnoise(p + vec2(0., e));
+        return vec2(a - b, a - c) / e;
       }
-      const flap = Math.sin(t * d.flap) * 0.7
-      if (wingLRefs.current[i]) wingLRefs.current[i]!.rotation.y = flap
-      if (wingRRefs.current[i]) wingRRefs.current[i]!.rotation.y = -flap
-    })
+      void main() {
+        vec3 v = vAt - cameraPosition;
+        float dist = length(v);
+        v /= dist;
+        float wind = windAt(vAt.xz);
+        vec2 dir = WIND_DIR;
+        vec2 p = vAt.xz;
+        // Three sizes of ripple; the small ones die with distance, as they do.
+        float n1 = exp(-dist * .030), n2 = exp(-dist * .010);
+        vec2 s = slope(p * vec2(1.1, 2.3) - dir * uTime * .55, .22) * .055 * n2;
+        s += slope(p * vec2(3.4, 6.1) - dir * uTime * 1.1 + 7., .2) * .050 * n1;
+        s += slope(p * 11. - dir * uTime * 1.7 + 3., .25) * .030 * n1 * n1;
+        s *= .28 + 1.35 * wind;
+        if (uRain > .01) {
+          for (int k = 0; k < 2; k++) {
+            vec2 q = p * (2.6 + float(k) * 1.7) + float(k) * 4.7;
+            vec2 id = floor(q);
+            float r = hash21(id), t = fract(uTime * (.9 + r * .5) + r * 9.);
+            vec2 c = q - id - .5 - (vec2(hash21(id + 5.), hash21(id + 9.)) - .5) * .5;
+            float l = length(c), w = l - t * .42;
+            s += normalize(c + 1e-4) * sin(w * 46.) * exp(-w * w * 340.) * (1. - t) * .20 * uRain * n1;
+          }
+        }
+        vec3 n = normalize(vec3(s.x, 1., s.y));
+        vec3 r = reflect(v, n);
+        r.y = abs(r.y);
+        // Long reflections smear downward: sample a little lower than a mirror would.
+        r = normalize(r + vec3(0., .012 * wind, 0.));
+        vec3 sky = skyAt(r, uDrift);
+        if (uLand > .5) {
+          vec2 uv = stripUv(r);
+          vec3 air = mix(uHaze, clearSky(normalize(vec3(r.x, .03, r.z))), .55) * uSkyPower;
+          vec4 far = landStrip(uFarA, uFarL, uv, .55 + uFog * 62., air);
+          sky = mix(sky, far.rgb, far.a);
+          vec4 near = landStrip(uNearA, uNearL, uv, .4 + uFog * 9., uHaze * uSkyPower);
+          sky = mix(sky, near.rgb, near.a);
+        }
+        float f = .022 + .978 * pow(1. - max(dot(-v, n), 0.), 5.);
+        f *= mix(1., .82, wind * n1);
+        vec3 deep = vec3(.030, .036, .026) * (uZenith * uSkyPower * 1.6 + uSun * uSunPower * .09 * (1. - .85 * uCloud * uCloud));
+        vec3 c = mix(deep, sky, clamp(f, 0., 1.));
+        float glint = pow(max(dot(reflect(v, normalize(vec3(s.x * 1.8, 1., s.y * 1.8))), uSunDir), 0.), 420.);
+        c += uSun * uSunPower * glint * 1.6 * (1. - .95 * uCloud * uCloud);
+        float depth = WATER - groundAt(p);
+        c = mix(c * vec3(.62, .56, .46), c, smoothstep(0., .30, depth));
+        c = mix(c, uHaze * uSkyPower, 1. - exp(-pow(dist * uFog * .8, 1.6)));
+        gl_FragColor = vec4(c, smoothstep(-.005, .055, depth));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  }), [land])
+  useFrame(() => {
+    material.uniforms.uRain.value = Math.min(1, moodUniforms.uWet.value * 1.1)
   })
-
   return (
-    <>
-      {data.map((d, i) => (
-        <group key={i} ref={el => { groupRefs.current[i] = el }}>
-          {/* body */}
-          <mesh>
-            <cylinderGeometry args={[0.015, 0.015, 0.12, 6]} />
-            <meshStandardMaterial color="#15150f" />
-          </mesh>
-          {/* left wing */}
-          <mesh ref={el => { wingLRefs.current[i] = el }} position={[0.07, 0.02, 0]} rotation={[0, 0, 0.2]}>
-            <sphereGeometry args={[0.07, 8, 6]} />
-            <meshStandardMaterial color={d.color} side={THREE.DoubleSide} transparent opacity={0.92} />
-          </mesh>
-          {/* right wing */}
-          <mesh ref={el => { wingRRefs.current[i] = el }} position={[-0.07, 0.02, 0]} rotation={[0, 0, -0.2]}>
-            <sphereGeometry args={[0.07, 8, 6]} />
-            <meshStandardMaterial color={d.color} side={THREE.DoubleSide} transparent opacity={0.92} />
-          </mesh>
-        </group>
-      ))}
-    </>
+    <mesh material={material} position={[-12, WATER, -46]} rotation-x={-Math.PI / 2} renderOrder={1}>
+      <planeGeometry args={[170, 86]} />
+    </mesh>
   )
 }
 
-// ── Hippo (low-poly, proportionally corrected) ─────────────────────────────────
-// Barrel body (length ≈ 2.4× height), very short stubby pillar legs, an
-// ENORMOUS wide blunt head (~⅓ of the body), eyes/ears/nostrils high on top
-// of the skull (semiaquatic periscope placement), purplish-grey with a pinkish
-// underside, short tail. Per San Diego Zoo / Wikipedia hippo anatomy.
-interface AnimalProps {
-  position: [number, number, number]
-  rotation?: number
-  scale?: number
-}
+// ── The far bank ────────────────────────────────────────────────────────────
 
-function Hippo({ position, rotation = 0, scale = 1 }: AnimalProps) {
-  const skin  = '#938a93'   // purplish grey
-  const dark  = '#6b636c'   // legs / lower jaw
-  const belly = '#c9a0a6'   // pinkish underside
-  const legs: [number, number][] = [[-0.75, -0.42], [0.75, -0.42], [-0.75, 0.42], [0.75, 0.42]]
-  return (
-    <group position={position} rotation={[0, rotation, 0]} scale={scale}>
-      {/* Barrel body — capsule laid along X */}
-      <mesh position={[0, 0.64, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <capsuleGeometry args={[0.56, 1.7, 8, 16]} />
-        <meshStandardMaterial color={skin} roughness={0.9} />
-      </mesh>
-      {/* Pinkish belly */}
-      <mesh position={[0, 0.36, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <capsuleGeometry args={[0.4, 1.3, 6, 12]} />
-        <meshStandardMaterial color={belly} roughness={0.95} />
-      </mesh>
-      {/* Enormous wide head — rounded dome */}
-      <mesh position={[1.2, 0.68, 0]} castShadow>
-        <sphereGeometry args={[0.64, 16, 14]} />
-        <meshStandardMaterial color={skin} roughness={0.9} />
-      </mesh>
-      {/* Wide blunt snout */}
-      <mesh position={[1.62, 0.52, 0]} castShadow>
-        <boxGeometry args={[0.6, 0.5, 1.22]} />
-        <meshStandardMaterial color={skin} roughness={0.9} />
-      </mesh>
-      {/* Lower jaw / mouth line */}
-      <mesh position={[1.55, 0.35, 0]}>
-        <boxGeometry args={[0.55, 0.16, 1.12]} />
-        <meshStandardMaterial color={dark} roughness={0.95} />
-      </mesh>
-      {/* Legs — short stubby pillars */}
-      {legs.map((p, i) => (
-        <mesh key={i} position={[p[0], 0.22, p[1]]} castShadow>
-          <cylinderGeometry args={[0.19, 0.21, 0.44, 10]} />
-          <meshStandardMaterial color={dark} roughness={0.95} />
-        </mesh>
-      ))}
-      {/* Eyes — bulging, high on top of the head (periscope) */}
-      {[[1.04, 1.02, 0.3], [1.04, 1.02, -0.3]].map((p, i) => (
-        <group key={i} position={p as [number, number, number]}>
-          <mesh><sphereGeometry args={[0.1, 10, 10]} /><meshStandardMaterial color={skin} /></mesh>
-          <mesh position={[0.06, 0.02, 0]}><sphereGeometry args={[0.05, 8, 8]} /><meshStandardMaterial color="#15150f" /></mesh>
-        </group>
-      ))}
-      {/* Ears — small, atop the head behind the eyes */}
-      {[[0.6, 1.08, 0.4, 0.5], [0.6, 1.08, -0.4, -0.5]].map((p, i) => (
-        <mesh key={i} position={[p[0], p[1], p[2]]} rotation={[0, 0, p[3]]}>
-          <coneGeometry args={[0.11, 0.16, 6]} />
-          <meshStandardMaterial color={skin} />
-        </mesh>
-      ))}
-      {/* Nostrils — on top of the snout */}
-      {[[1.9, 0.72, 0.18], [1.9, 0.72, -0.18]].map((p, i) => (
-        <mesh key={i} position={p as [number, number, number]} rotation={[-Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.045, 0.045, 0.05, 8]} />
-          <meshStandardMaterial color="#15150f" />
-        </mesh>
-      ))}
-      {/* Short tail */}
-      <mesh position={[-1.42, 0.62, 0]} rotation={[0, 0, -0.5]}>
-        <cylinderGeometry args={[0.04, 0.03, 0.34, 6]} />
-        <meshStandardMaterial color={skin} />
-      </mesh>
-    </group>
-  )
-}
-
-// ── Cow (low-poly, proportionally corrected — Holstein-type) ──────────────────
-// Rectangular barrel body, longer legs than the hippo, a NECK connecting body
-// to a forward head, an UDDER with four teats under the belly, CLOVEN hooves,
-// curved horns, large lateral ears, a dewlap, and a long tail with a switch.
-// White with black side patches. Per Budras bovine anatomy / ICAR conformation.
-function Cow({ position, rotation = 0, scale = 1 }: AnimalProps) {
-  const white = '#f2eee4'
-  const black = '#1a1a1a'
-  const pink = '#e3a39a'
-  const hoof = '#2a2520'
-  const horn = '#e8e0c8'
-  const legs: [number, number][] = [[-0.72, -0.4], [0.72, -0.4], [-0.72, 0.4], [0.72, 0.4]]
-  // Black patches — flattened ellipsoids on the body sides + top + rump.
-  const patches: { p: [number, number, number]; s: [number, number, number] }[] = [
-    { p: [0.45, 1.36, 0.1],  s: [0.34, 0.08, 0.3] },
-    { p: [0.1, 0.95, 0.5],   s: [0.32, 0.24, 0.06] },
-    { p: [-0.3, 1.0, -0.5],  s: [0.3, 0.22, 0.06] },
-    { p: [-0.95, 1.32, 0],   s: [0.26, 0.08, 0.28] },
-    { p: [0.7, 1.12, 0.42],  s: [0.2, 0.16, 0.06] },
-    { p: [-0.5, 0.7, -0.46], s: [0.22, 0.18, 0.06] },
-  ]
-  return (
-    <group position={position} rotation={[0, rotation, 0]} scale={scale}>
-      {/* Body — rectangular barrel (capsule along X) */}
-      <mesh position={[0, 0.86, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <capsuleGeometry args={[0.52, 1.5, 8, 16]} />
-        <meshStandardMaterial color={white} roughness={0.95} />
-      </mesh>
-      {/* Patches */}
-      {patches.map((pt, i) => (
-        <mesh key={i} position={pt.p} scale={pt.s}>
-          <sphereGeometry args={[1, 12, 10]} />
-          <meshStandardMaterial color={black} roughness={0.95} />
-        </mesh>
-      ))}
-      {/* Neck — forward-down from body to head */}
-      <mesh position={[1.08, 0.74, 0]} rotation={[0, 0, -0.55]} castShadow>
-        <capsuleGeometry args={[0.27, 0.45, 6, 12]} />
-        <meshStandardMaterial color={white} roughness={0.95} />
-      </mesh>
-      {/* Dewlap under the neck */}
-      <mesh position={[0.98, 0.46, 0]}>
-        <boxGeometry args={[0.48, 0.16, 0.4]} />
-        <meshStandardMaterial color={white} roughness={0.95} />
-      </mesh>
-      {/* Head */}
-      <mesh position={[1.62, 0.92, 0]} castShadow>
-        <boxGeometry args={[0.56, 0.62, 0.5]} />
-        <meshStandardMaterial color={white} roughness={0.95} />
-      </mesh>
-      {/* Muzzle / pink nose */}
-      <mesh position={[1.92, 0.8, 0]}>
-        <boxGeometry args={[0.22, 0.34, 0.46]} />
-        <meshStandardMaterial color={pink} roughness={0.85} />
-      </mesh>
-      {/* Eyes — sides of head */}
-      {[[1.72, 1.04, 0.26], [1.72, 1.04, -0.26]].map((p, i) => (
-        <mesh key={i} position={p as [number, number, number]}>
-          <sphereGeometry args={[0.05, 8, 8]} />
-          <meshStandardMaterial color="#15150f" />
-        </mesh>
-      ))}
-      {/* Horns — curved up & slightly out */}
-      {[[1.52, 1.26, 0.16, -0.35], [1.52, 1.26, -0.16, 0.35]].map((p, i) => (
-        <mesh key={i} position={[p[0], p[1], p[2]]} rotation={[0, 0, p[3]]}>
-          <coneGeometry args={[0.05, 0.22, 6]} />
-          <meshStandardMaterial color={horn} />
-        </mesh>
-      ))}
-      {/* Ears — large, pointing laterally (out to the sides) */}
-      {[[1.5, 0.98, 0.4, Math.PI / 2, -0.2], [1.5, 0.98, -0.4, -Math.PI / 2, -0.2]].map((p, i) => (
-        <mesh key={i} position={[p[0], p[1], p[2]]} rotation={[p[3], 0, p[4]]}>
-          <coneGeometry args={[0.08, 0.26, 6]} />
-          <meshStandardMaterial color={white} roughness={0.95} />
-        </mesh>
-      ))}
-      {/* Legs + cloven hooves (two dark toes each) */}
-      {legs.map((p, i) => (
-        <group key={i}>
-          <mesh position={[p[0], 0.45, p[1]]} castShadow>
-            <cylinderGeometry args={[0.11, 0.12, 0.7, 8]} />
-            <meshStandardMaterial color={white} roughness={0.95} />
-          </mesh>
-          <mesh position={[p[0], 0.07, p[1] + 0.06]}>
-            <boxGeometry args={[0.15, 0.1, 0.07]} />
-            <meshStandardMaterial color={hoof} roughness={0.9} />
-          </mesh>
-          <mesh position={[p[0], 0.07, p[1] - 0.06]}>
-            <boxGeometry args={[0.15, 0.1, 0.07]} />
-            <meshStandardMaterial color={hoof} roughness={0.9} />
-          </mesh>
-        </group>
-      ))}
-      {/* Udder — pink, under the rear belly, with four teats */}
-      <group position={[-0.25, 0.42, 0]}>
-        <mesh>
-          <sphereGeometry args={[0.26, 12, 10]} />
-          <meshStandardMaterial color={pink} roughness={0.8} />
-        </mesh>
-        {[[0.12, -0.18, 0.12], [-0.12, -0.18, 0.12], [0.12, -0.18, -0.12], [-0.12, -0.18, -0.12]].map((t, i) => (
-          <mesh key={i} position={[t[0], t[1], t[2]]}>
-            <cylinderGeometry args={[0.04, 0.035, 0.13, 6]} />
-            <meshStandardMaterial color={pink} roughness={0.8} />
-          </mesh>
-        ))}
-      </group>
-      {/* Tail — long, dropping back, with a dark switch */}
-      <mesh position={[-1.2, 0.95, 0]} rotation={[0, 0, -2.4]}>
-        <cylinderGeometry args={[0.035, 0.03, 0.8, 6]} />
-        <meshStandardMaterial color={white} />
-      </mesh>
-      <mesh position={[-1.45, 0.5, 0]}>
-        <sphereGeometry args={[0.08, 8, 8]} />
-        <meshStandardMaterial color={black} roughness={0.95} />
-      </mesh>
-    </group>
-  )
+/** Trees and reeds across the water, on a cylinder so they slide against the
+ *  mountain as the camera moves. */
+function NearBank() {
+  const land = useLand()
+  const { geometry, material } = useMemo(() => {
+    const R = 92
+    const A = THREE.MathUtils.degToRad(110)
+    const N = 96
+    const y0 = 1.2 + R * Math.tan(THREE.MathUtils.degToRad(-5))
+    const y1 = 1.2 + R * Math.tan(THREE.MathUtils.degToRad(17))
+    const pos: number[] = []
+    const idx: number[] = []
+    for (let i = 0; i <= N; i++) {
+      const a = -A + (2 * A * i) / N
+      pos.push(Math.sin(a) * R, y0, -Math.cos(a) * R, Math.sin(a) * R, y1, -Math.cos(a) * R)
+      if (i < N) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setIndex(idx)
+    const m = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      defines: { CLOUD_OCTAVES: 2 },
+      uniforms: { ...moodUniforms, ...land },
+      vertexShader: /* glsl */ `
+        varying vec3 vAt;
+        void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vAt;
+        ${SKY_UNIFORMS_GLSL}
+        ${SKY_GLSL}
+        ${LAND_GLSL}
+        void main() {
+          if (uLand < .5) discard;
+          vec4 c = landStrip(uNearA, uNearL, stripUv(normalize(vAt - vec3(0., 1.2, 0.))), .25 + uFog * 26., uHaze * uSkyPower);
+          if (c.a < .01) discard;
+          gl_FragColor = c;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    })
+    return { geometry: g, material: m }
+  }, [land])
+  return <mesh geometry={geometry} material={material} renderOrder={-5} frustumCulled={false} />
 }

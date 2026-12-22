@@ -1,234 +1,141 @@
-import { useRef, useEffect, useMemo, useCallback } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+// FILE: src/components/ClothMesh.tsx
+// The garment, worn by nobody. Its wearer is a set of capsules the cloth can
+// feel and the camera cannot see.
+
+import { useEffect, useRef, useState } from 'react'
+import { useFrame } from '@react-three/fiber'
+import type { ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
-import { useClothPhysics, COLS, ROWS, CLOTH_W, CLOTH_H } from '../hooks/useClothPhysics'
-import type { Weather } from '../types'
+import { clock } from '../world/clock'
+import { ClothSim } from '../world/clothSim'
+import { loadGarment } from '../world/garmentAsset'
+import { garmentMaterials } from '../world/garmentMaterial'
+import type { GarmentMaterials } from '../world/garmentMaterial'
+import { live } from '../world/mood'
+import { sampleFor } from '../world/samples'
+import { airspeed, WIND_DIR } from '../world/wind'
+
+interface Worn {
+  id: string
+  mesh: THREE.Mesh
+  sim: ClothSim
+  tex: THREE.DataTexture
+  mat: GarmentMaterials
+  /** seconds since it began to arrive, or to leave */
+  t: number
+  leaving: boolean
+}
+
+const CHANGE_S = 0.95
+
+async function dress(id: string): Promise<Worn> {
+  const s = sampleFor(id)
+  const asset = await loadGarment(s.file)
+  const sim = new ClothSim(asset, s.cloth)
+  const tex = new THREE.DataTexture(sim.bones as Float32Array<ArrayBuffer>, 2, sim.n, THREE.RGBAFormat, THREE.FloatType)
+  tex.needsUpdate = true
+  const mat = garmentMaterials(s, tex)
+  const mesh = new THREE.Mesh(asset.geometry, mat.surface)
+  mesh.customDepthMaterial = mat.shadow
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mat.edge.value = -1
+  mat.cut.value = 0.002
+  return { id, mesh, sim, tex, mat, t: 0, leaving: false }
+}
+
+function undress(w: Worn) {
+  w.mesh.removeFromParent()
+  w.mat.dispose()
+  w.tex.dispose()
+}
 
 interface ClothMeshProps {
-  windStrength: number
-  weather: Weather
-  fanPosition: THREE.Vector3
-  texture: THREE.Texture | null
-  quality?: 'high' | 'low'
-  /** Wind-tunnel mode — the garment floats in mid-air instead of hanging pinned. */
-  suspended?: boolean
+  garment: string
+  /** False holds the cloth still: for reduced motion. */
+  moving: boolean
+  onReady?: () => void
+  onError?: () => void
 }
 
-export function ClothMesh({ windStrength, weather, fanPosition, texture, quality = 'high', suspended = false }: ClothMeshProps) {
-  const { camera } = useThree()
-  const { positions, initCloth, update, applyImpulse } = useClothPhysics()
+export function ClothMesh({ garment, moving, onReady, onError }: ClothMeshProps) {
+  const root = useRef<THREE.Group>(null)
+  const worn = useRef<Worn[]>([])
+  const [failed, setFailed] = useState(false)
+  const ready = useRef(onReady)
+  const error = useRef(onError)
+  ready.current = onReady
+  error.current = onError
 
-  const timeRef      = useRef(0)
-  const mousePosRef  = useRef({ x: 0, y: 0, z: 0, valid: false })
-  const isDownRef    = useRef(false)
-  const cursorRef    = useRef<THREE.Group>(null)
-  const cursorScale  = useRef(1)
-  const ringMatRef   = useRef<THREE.MeshBasicMaterial>(null)
+  useEffect(() => {
+    let current = true
+    setFailed(false)
+    dress(garment).then(w => {
+      if (!current || !root.current) return undress(w)
+      for (const o of worn.current) if (!o.leaving) {
+        o.leaving = true
+        o.t = 0
+        o.mat.edge.value = 1
+      }
+      // Nothing to change out of: simply be there.
+      if (worn.current.length === 0) { w.t = CHANGE_S; w.mat.cut.value = 0 }
+      worn.current.push(w)
+      root.current.add(w.mesh)
+      ready.current?.()
+    }).catch(() => {
+      if (!current) return
+      setFailed(true)
+      error.current?.()
+    })
+    return () => { current = false }
+  }, [garment])
 
-  // Build geometry once — same segment count as cloth particles
-  const geometry = useMemo(() => {
-    return new THREE.PlaneGeometry(CLOTH_W, CLOTH_H, COLS - 1, ROWS - 1)
+  useEffect(() => () => {
+    worn.current.forEach(undress)
+    worn.current = []
   }, [])
 
-  // Dispose geometry on unmount
-  useEffect(() => () => geometry.dispose(), [geometry])
-
-  // Physics init
-  useEffect(() => { initCloth() }, [initCloth])
-
-  // Mouse → 3D cloth plane intersection
-  const handleMouseMove = useCallback((e: MouseEvent) => {
-    const ndcX =  (e.clientX / window.innerWidth)  * 2 - 1
-    const ndcY = -(e.clientY / window.innerHeight) * 2 + 1
-
-    const raycaster = new THREE.Raycaster()
-    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera)
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
-    const hit   = new THREE.Vector3()
-    raycaster.ray.intersectPlane(plane, hit)
-    if (hit) {
-      mousePosRef.current = { x: hit.x, y: hit.y, z: hit.z, valid: true }
-    }
-  }, [camera])
-
-  useEffect(() => {
-    const onDown  = () => { isDownRef.current = true  }
-    const onUp    = () => { isDownRef.current = false }
-    const onLeave = () => { mousePosRef.current.valid = false }
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('mouseup',   onUp)
-    document.addEventListener('mouseleave', onLeave)
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('mouseup',   onUp)
-      document.removeEventListener('mouseleave', onLeave)
-    }
-  }, [handleMouseMove])
-
-  // Material — true-colour fabric so the cutout garment reads naturally (no
-  // house-dark tint, no rectangular box). Transparent + alphaTest renders only
-  // the baked cutout silhouette. Weather modulates wet/sheen/roughness.
-  const material = useMemo(() => new THREE.MeshPhysicalMaterial({
-    map:           null,
-    color:         new THREE.Color('#ffffff'),
-    metalness:     0.0,
-    roughness:     0.82,
-    sheen:         0.35,
-    sheenRoughness:0.5,
-    sheenColor:    new THREE.Color('#c9a44c'),
-    side:          THREE.DoubleSide,
-    transparent:   true,
-    alphaTest:     0.18,
-    envMapIntensity: 0.6,
-  }), [])
-
-  useEffect(() => () => material.dispose(), [material])
-
-  // Weather → material look (tints multiply the garment photo; kept subtle so
-  // the piece stays true-colour, just damp/sheened by the elements).
-  useEffect(() => {
-    switch (weather) {
-      case 'rain':
-        material.roughness = 0.45
-        material.sheen = 0.7
-        material.color.set('#d6d9dd')   // cool & damp
-        break
-      case 'snow':
-        material.roughness = 0.7
-        material.sheen = 0.4
-        material.color.set('#eef0f2')
-        break
-      case 'hail':
-        material.roughness = 0.5
-        material.sheen = 0.5
-        material.color.set('#dfe2e5')
-        break
-      case 'windy':
-        material.roughness = 0.8
-        material.sheen = 0.35
-        material.color.set('#ffffff')
-        break
-      default: // sunny
-        material.roughness = 0.82
-        material.sheen = 0.35
-        material.color.set('#ffffff')
-    }
-    material.needsUpdate = true
-  }, [material, weather])
-
-  // Swap in texture when ready. A new garment triggers a short ripple impulse
-  // so the cloth visibly reacts to the change.
-  const prevTextureRef = useRef<THREE.Texture | null>(null)
-  useEffect(() => {
-    if (texture) {
-      material.map = texture
-      material.needsUpdate = true
-      if (prevTextureRef.current !== texture) {
-        applyImpulse(0.16)   // visible "push" when toggling to a new garment
-        prevTextureRef.current = texture
+  useFrame((_, dt) => {
+    const step = Math.min(dt, 0.05)
+    for (const w of [...worn.current]) {
+      w.t += step * clock.steps
+      const k = Math.min(1, w.t / CHANGE_S)
+      w.mat.cut.value = k >= 1 && !w.leaving ? 0 : Math.max(0.002, k)
+      if (w.leaving && k >= 1) {
+        undress(w)
+        worn.current = worn.current.filter(o => o !== w)
+        continue
       }
-    }
-  }, [material, texture, applyImpulse])
-
-  useFrame(() => {
-    timeRef.current += 0.016
-    const { x, y, z, valid } = mousePosRef.current
-
-    update({
-      windStrength,
-      weather,
-      fanX: fanPosition.x, fanY: fanPosition.y, fanZ: fanPosition.z,
-      mouseX: x, mouseY: y, mouseZ: z,
-      hasMousePos: valid,
-      isMouseDown: isDownRef.current,
-      time: timeRef.current,
-      quality,
-      suspended,
-    })
-
-    // Write cloth particle positions directly into geometry buffer
-    const attr = geometry.attributes.position as THREE.BufferAttribute
-    ;(attr.array as Float32Array).set(positions)
-    attr.needsUpdate = true
-    geometry.computeVertexNormals()
-
-    // Interaction cursor — gold ring on the cloth that tracks the mouse and
-    // grows on click; gives the physics poke a visible focal point.
-    if (cursorRef.current) {
-      cursorRef.current.visible = valid
-      if (valid) {
-        cursorRef.current.position.set(x, y, 0.02)
-        const target = isDownRef.current ? 1.55 : 1.0
-        cursorScale.current += (target - cursorScale.current) * 0.18
-        cursorRef.current.scale.setScalar(Math.max(0.001, cursorScale.current))
+      if (!moving) continue
+      if (live.hail > 0.2 && Math.random() < live.hail * step * 34) {
+        const a = Math.random() * 6.28
+        w.sim.strike(Math.cos(a) * 0.24, 0.6 + Math.random() * 0.95, Math.sin(a) * 0.16, 0.075, -0.4 - Math.random() * 0.7, -1.1, -Math.sin(a) * 1.1)
       }
-    }
-    if (ringMatRef.current) {
-      ringMatRef.current.opacity = 0.45 + 0.12 * Math.sin(timeRef.current * 3)
+      for (let i = 0; i < clock.steps; i++) w.sim.step(step, WIND_DIR.x, WIND_DIR.y, airspeed)
+      w.tex.needsUpdate = true
     }
   })
 
+  const lastPoint = useRef<THREE.Vector3 | null>(null)
+  const brush = (e: ThreeEvent<PointerEvent>) => {
+    const was = lastPoint.current
+    lastPoint.current = e.point.clone()
+    if (!was || !moving) return
+    const d = e.point.clone().sub(was)
+    if (d.length() > 0.3) return
+    // A hand passing along the cloth, pressing in a little as it goes.
+    d.multiplyScalar(9).clampLength(0, 1.5).addScaledVector(e.ray.direction, 0.35)
+    for (const w of worn.current) w.sim.strike(e.point.x, e.point.y, e.point.z, 0.13, d.x, d.y, d.z)
+  }
+
+  if (failed) return null
   return (
-    <>
-      {/* No shadow flags — a cast shadow would betray the rectangular cloth
-          plane behind the cutout. The soft ContactShadows blob reads as the
-          floating piece's ground contact instead. */}
-      <mesh geometry={geometry} material={material} />
-
-      {weather === 'snow' && quality !== 'low' && !suspended && <SnowAccumulation positions={positions} />}
-
-      {/* Interaction cursor — drawn on top, ignores depth so it always reads */}
-      <group ref={cursorRef} visible={false} renderOrder={999}>
-        <mesh>
-          < ringGeometry args={[0.1, 0.13, 40]} />
-          <meshBasicMaterial
-            ref={ringMatRef}
-            color="#c9a44c"
-            transparent
-            opacity={0.5}
-            depthTest={false}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-        <mesh>
-          <circleGeometry args={[0.014, 24]} />
-          <meshBasicMaterial color="#c9a44c" transparent opacity={0.7} depthTest={false} />
-        </mesh>
-      </group>
-    </>
-  )
-}
-
-// ── Light snow accumulation on the pinned top edge of the cloth ──────────────
-function SnowAccumulation({ positions }: { positions: Float32Array }) {
-  const count = 8
-  const refs = useRef<THREE.Mesh[]>([])
-
-  useFrame(() => {
-    refs.current.forEach((mesh, i) => {
-      if (!mesh) return
-      // Sample evenly across the top row of particles
-      const col = Math.floor((i / (count - 1)) * (COLS - 1))
-      const pi = col * 3
-      mesh.position.set(positions[pi], positions[pi + 1] - 0.04, positions[pi + 2] + 0.02)
-      mesh.visible = positions[pi + 1] > -1.5
-    })
-  })
-
-  return (
-    <>
-      {Array.from({ length: count }).map((_, i) => (
-        <mesh
-          key={i}
-          ref={el => { if (el) refs.current[i] = el }}
-          visible={false}
-        >
-          <sphereGeometry args={[0.045, 8, 8]} />
-          <meshBasicMaterial color="#e8edf2" transparent opacity={0.75} depthTest={false} />
-        </mesh>
-      ))}
-    </>
+    <group>
+      <group ref={root} />
+      <mesh position={[0, 1.02, 0]} scale={[1, 1, 0.55]} onPointerMove={brush} onPointerOut={() => { lastPoint.current = null }}>
+        <capsuleGeometry args={[0.27, 0.62, 4, 12]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </mesh>
+    </group>
   )
 }

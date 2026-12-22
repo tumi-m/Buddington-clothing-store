@@ -1,0 +1,185 @@
+// FILE: src/world/garmentMaterial.ts
+// Cloth on the GPU: follow the cage, then draw seams, hems, lining, damp and
+// snow. The seam lines come from distances baked per vertex, so they stay sharp
+// at any range without a texture.
+
+import * as THREE from 'three'
+import { weave } from './fabric'
+import { moodUniforms } from './mood'
+import type { Sample } from './samples'
+
+const FOLLOW = /* glsl */ `
+  attribute vec4 aBone, aWeight, aData, aKind;
+  uniform highp sampler2D uBones;
+  varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
+  vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+  void follow(inout vec3 p, inout vec3 n) {
+    vec3 op = vec3(0.0), on = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      int b = int(aBone[i] + 0.5);
+      vec4 q = texelFetch(uBones, ivec2(0, b), 0);
+      vec3 t = texelFetch(uBones, ivec2(1, b), 0).xyz;
+      op += aWeight[i] * (turn(q, p) + t);
+      on += aWeight[i] * turn(q, n);
+    }
+    p = op; n = normalize(on);
+  }
+`
+
+const CUT = /* glsl */ `
+  uniform float uCut; uniform float uEdge;
+  float cutNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    #define H(o) fract(sin(dot(i + o, vec3(127.1, 311.7, 74.7))) * 43758.5453)
+    return mix(mix(mix(H(vec3(0,0,0)), H(vec3(1,0,0)), f.x), mix(H(vec3(0,1,0)), H(vec3(1,1,0)), f.x), f.y),
+               mix(mix(H(vec3(0,0,1)), H(vec3(1,0,1)), f.x), mix(H(vec3(0,1,1)), H(vec3(1,1,1)), f.x), f.y), f.z);
+  }
+  // A change of clothes travels downwind through the cloth.
+  void cut(vec3 rest) {
+    if (uCut <= 0.001) return;
+    float at = 0.5 - rest.x * 0.95 + (cutNoise(rest * vec3(9.0, 5.0, 9.0)) - 0.5) * 0.42;
+    float a = uCut * 1.9 - 0.45;
+    if (uEdge > 0.0 ? at < a : at > a) discard;
+  }
+`
+
+function followVertex(s: { vertexShader: string }) {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', `#include <common>\n${FOLLOW}`)
+    .replace('#include <beginnormal_vertex>', 'vec3 fp = position; vec3 fn = normal; follow(fp, fn); vec3 objectNormal = fn;')
+    .replace('#include <begin_vertex>', 'vec3 transformed = fp; vData = aData; vKind = aKind.x; vRest = position; vUp = fn.y; vCloth = uv;')
+}
+
+export interface GarmentMaterials {
+  surface: THREE.MeshPhysicalMaterial
+  shadow: THREE.MeshDepthMaterial
+  cut: { value: number }
+  /** 1 leaving, -1 arriving */
+  edge: { value: number }
+  dispose(): void
+}
+
+let dazzle: THREE.Texture | null = null
+function dazzleTexture(): THREE.Texture {
+  if (!dazzle) {
+    dazzle = new THREE.TextureLoader().load('/world/dazzle.webp')
+    dazzle.wrapS = dazzle.wrapT = THREE.RepeatWrapping
+    dazzle.colorSpace = THREE.SRGBColorSpace
+    dazzle.anisotropy = 8
+  }
+  return dazzle
+}
+
+/** The woven label inside the back neck. */
+let label: THREE.CanvasTexture | null = null
+function labelTexture(): THREE.CanvasTexture {
+  if (!label) {
+    const c = document.createElement('canvas')
+    c.width = 512
+    c.height = 164
+    const g = c.getContext('2d')
+    if (g) {
+      g.fillStyle = '#efece4'
+      g.fillRect(0, 0, 512, 164)
+      g.fillStyle = '#0b0d12'
+      g.font = '600 62px "Archivo Variable", Archivo, Arial, sans-serif'
+      g.textAlign = 'center'
+      g.fillText('Buddington', 256, 88)
+      g.font = '400 26px "Archivo Variable", Archivo, Arial, sans-serif'
+      g.fillText('A/W 41', 256, 130)
+    }
+    label = new THREE.CanvasTexture(c)
+    label.colorSpace = THREE.SRGBColorSpace
+    label.anisotropy = 8
+  }
+  return label
+}
+
+export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): GarmentMaterials {
+  const c = (hex: string) => new THREE.Color(hex)
+  const tones = [sample.outer, sample.trim, sample.outer, sample.rib, sample.tape, sample.lining, sample.metal, '#ffffff'].map(c)
+  const cut = { value: 0 }
+  const edge = { value: 1 }
+  const shared = { uBones: { value: bones }, uCut: cut, uEdge: edge }
+
+  const surface = new THREE.MeshPhysicalMaterial({
+    side: THREE.DoubleSide,
+    roughness: sample.roughness,
+    normalMap: weave(sample.weave),
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    sheen: sample.sheen,
+    sheenRoughness: 0.5,
+    sheenColor: c(sample.outer).lerp(new THREE.Color('#ffffff'), 0.35),
+  })
+  surface.onBeforeCompile = s => {
+    Object.assign(s.uniforms, shared, {
+      uTone: { value: tones },
+      uLining: { value: c(sample.lining) },
+      uHeather: { value: sample.heather },
+      uDazzle: { value: sample.dazzle ? dazzleTexture() : null },
+      uLabel: { value: labelTexture() },
+      uWet: moodUniforms.uWet,
+      uSnow: moodUniforms.uSnow,
+    })
+    followVertex(s)
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        ${CUT}
+        varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
+        uniform vec3 uTone[8]; uniform vec3 uLining; uniform float uHeather, uWet, uSnow;
+        uniform sampler2D uDazzle, uLabel;
+        float lineAt(float d, float at, float w) { float a = fwidth(d) + 1e-6; return smoothstep(w + a, w - a, abs(d - at)); }`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncut(vRest);')
+      .replace('#include <color_fragment>', `
+        int kind = int(vKind + .5);
+        bool inside = !gl_FrontFacing && kind == 0;
+        float occ = inside ? vData.y : vData.x;
+        float seam = vData.z * .064, hem = vData.w * .064;
+        vec3 tone = uTone[kind];
+        float yarn = texture2D(normalMap, vNormalMapUv).a - .5;
+        ${sample.dazzle ? 'if (kind != 4 && kind != 6 && kind != 7) tone *= texture2D(uDazzle, vCloth * .92).rgb;' : ''}
+        if (inside) tone = uLining;
+        if (kind == 7) tone = texture2D(uLabel, vCloth).rgb;
+        tone *= 1. + yarn * uHeather * (inside || kind == 7 ? .2 : 1.7);
+        // A seam is a valley with a pressed ridge either side of it.
+        float valley = kind == 0 ? lineAt(seam, 0., .0011) : 0.;
+        float ridge = kind == 0 ? smoothstep(.0075, .002, seam) * (1. - valley) : 0.;
+        float stitched = kind == 0 && !inside ? lineAt(hem, .021, .0006) : 0.;
+        tone *= 1. - .62 * valley - .30 * stitched; tone *= 1. + .10 * ridge;
+        float soak = uWet * (inside ? .15 : smoothstep(-.35, .55, vUp + .55 * cutNoise(vRest * 7.)));
+        tone *= mix(1., .52, soak);
+        float lie = inside ? 0. : smoothstep(.42, .72, uSnow * (vUp * .85 + .20 + .26 * cutNoise(vRest * 24.)));
+        tone = mix(tone, vec3(.84, .88, .93), lie);
+        diffuseColor.rgb = tone;`)
+      .replace('#include <roughnessmap_fragment>', `
+        float roughnessFactor = kind == 6 ? .32 : inside ? .52 : kind == 7 ? .8 : roughness;
+        roughnessFactor = mix(roughnessFactor, max(.26, roughness - .5), soak * .85);
+        roughnessFactor = mix(roughnessFactor, .85, lie);`)
+      .replace('#include <aomap_fragment>', `
+        float open = mix(.10, 1., occ * occ);
+        reflectedLight.indirectDiffuse *= open;
+        reflectedLight.indirectSpecular *= open;
+        reflectedLight.directDiffuse *= mix(1., open, .35);
+        #ifdef USE_SHEEN
+          sheenSpecularIndirect *= open;
+        #endif`)
+  }
+  surface.customProgramCacheKey = () => `garment${sample.dazzle ? '-dazzle' : ''}`
+
+  const shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide })
+  shadow.onBeforeCompile = s => {
+    Object.assign(s.uniforms, shared)
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\n${FOLLOW}`)
+      .replace('#include <begin_vertex>', 'vec3 fp = position; vec3 fn = vec3(0., 1., 0.); follow(fp, fn); vec3 transformed = fp; vData = aData; vKind = 0.; vRest = position; vUp = 0.; vCloth = vec2(0.);')
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${CUT}\nvarying vec3 vRest;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncut(vRest);')
+  }
+  shadow.customProgramCacheKey = () => 'garment-shadow'
+
+  return {
+    surface, shadow, cut, edge,
+    dispose() { surface.dispose(); shadow.dispose() },
+  }
+}
