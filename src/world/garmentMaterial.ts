@@ -56,7 +56,9 @@ const NAP = /* glsl */ `
   uniform float uNap, uThin;
   void RE_Direct_Cloth(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 cN, const in PhysicalMaterial m, inout ReflectedLight r) {
     RE_Direct_Physical(L, P, N, V, cN, m, r);
-    float graze = pow(1.0 - abs(dot(N, V)), 2.2);
+    float nv = abs(dot(N, V));
+    // An edge that turns inside one pixel is a glint, not a halo: let it go.
+    float graze = pow(1.0 - nv, 2.2) * (1.0 - 0.9 * smoothstep(0.05, 0.28, fwidth(nv)));
     float behind = pow(clamp(dot(-V, L.direction) * 0.5 + 0.5, 0.0, 1.0), 2.0);
     float wrap = clamp((dot(N, L.direction) + 0.35) / 1.35, 0.0, 1.0);
     r.directDiffuse += L.color * (m.diffuseColor * 0.6 + 0.035) * graze * wrap * (0.35 + 1.5 * behind) * uNap;
@@ -146,6 +148,10 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       uLabel: { value: labelTexture() },
       uWet: moodUniforms.uWet,
       uSnow: moodUniforms.uSnow,
+      uHaze: moodUniforms.uHaze,
+      uSun: moodUniforms.uSun,
+      uSkyPower: moodUniforms.uSkyPower,
+      uSunPower: moodUniforms.uSunPower,
       uNap: { value: FINISH[sample.weave][0] },
       uThin: { value: FINISH[sample.weave][1] },
     })
@@ -154,7 +160,7 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       .replace('#include <common>', `#include <common>
         ${CUT}
         varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
-        uniform vec3 uTone[8]; uniform vec3 uLining; uniform float uHeather, uWet, uSnow;
+        uniform vec3 uTone[8]; uniform vec3 uLining, uHaze, uSun; uniform float uHeather, uWet, uSnow, uSkyPower, uSunPower;
         uniform sampler2D uDazzle, uLabel;
         // Thinner than a pixel, a stitch is a tone, not a dot.
         float lineAt(float d, float at, float w) { float a = fwidth(d) + 1e-6; return smoothstep(w + a, w - a, abs(d - at)) * min(1., 1.4 * w / a); }`)
@@ -189,6 +195,11 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (inside ? .10 : 1.);'))
       .replace('#include <aomap_fragment>', `
         float open = mix(.10, 1., occ * occ);
+        // The bounce card, held low at front right: whatever light there is,
+        // returned to the side of the cloth the sun has left.
+        vec3 card = normalize((viewMatrix * vec4(.50, .10, .86, 0.)).xyz);
+        float facing = .5 + .5 * dot(normal, card);
+        reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * (uHaze * uSkyPower * 4. + uSun * uSunPower * .12) * facing * sqrt(facing);
         reflectedLight.indirectDiffuse *= open;
         reflectedLight.indirectSpecular *= open;
         reflectedLight.directDiffuse *= mix(1., open, .35);

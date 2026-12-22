@@ -34,6 +34,14 @@ const LEAF_LIGHT = /* glsl */ `
   #define RE_Direct RE_Direct_Leaf
 `
 
+/** Sky light the garment and the machine keep off the ground beneath them. It
+ *  is what puts a hanging thing in a place instead of in front of it. */
+const COVER = /* glsl */ `
+  float coverAt(vec2 p) {
+    vec2 q = p - vec2(.24, .10); vec2 a = vec2(q.x + q.y * .2, q.y - q.x * .2) / vec2(.86, .40), b = (p - vec2(${MACHINE.x.toFixed(2)}, ${MACHINE.z.toFixed(2)})) / vec2(.66, .56);
+    return .80 * exp(-dot(a, a)) + .62 * exp(-dot(b, b));
+  }`
+
 export function Nature({ quality }: NatureProps) {
   return (
     <group>
@@ -83,7 +91,9 @@ function Ground() {
           varying vec3 vAt;
           uniform float uWet, uSnow;
           float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-          float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }`)
+          float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+1.), f.x), f.y); }
+          ${COVER}`)
+        .replace('#include <aomap_fragment>', 'float cover = coverAt(vAt.xz); reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= 1. - .82 * cover;')
         .replace('#include <map_fragment>', `
           // A second, larger, turned copy hides the tile.
           vec2 turned = mat2(.83, .56, -.56, .83) * vMapUv * 0.37 + 0.31;
@@ -149,8 +159,9 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 aAt;
-          varying float vThrough; varying float vT; varying vec3 vTint;
+          varying float vThrough; varying float vT; varying vec3 vTint; varying float vCover;
           uniform float uSnow;
+          ${COVER}
           ${WIND_GLSL}
           ${TERRAIN_GLSL}
           float hh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -172,6 +183,10 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           float tread = smoothstep(.075, .19, feet);
           float ring = smoothstep(.25, 1.3, length(base));
           ht *= mix(.38, 1., ring) * mix(.16, 1., tread);
+          // And in front of them, where the crew has been to and fro all day:
+          // worn short, so the shadow has something to lie on.
+          float worn = length((base - vec2(.45, .62)) / vec2(1.55, .95)) + .28 * (nn(base * 2.6 + 21.) - .5);
+          ht *= mix(.26, 1., smoothstep(.55, 1.12, worn));
           ht *= mix(1., .42, exp(-pow(length((base - vec2(${MACHINE.x}, ${MACHINE.z})) / .75), 4.)));
           float edge = max(abs(base.x), abs(base.y)) / ${(span / 2).toFixed(1)};
           ht *= ${coarse ? 'smoothstep(1., .8, edge) * smoothstep(5.4, 7.2, length(base))' : 'smoothstep(1., .72, edge)'};
@@ -193,6 +208,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           vec3 along = normalize(vec3(bd.x * sin(th), cos(th), bd.y * sin(th)));
           vec3 bladeN = normalize(cross(vec3(face.x, 0., face.y), along));
           vT = t;
+          vCover = coverAt(base);
           vThrough = smoothstep(.05, .7, t);
           float dry = smoothstep(.62, .98, big * .72 + r2 * .42);
           vTint = mix(mix(vec3(.34, .60, .24), vec3(.62, .86, .34), cl2), vec3(1.10, .93, .56), dry) * mix(.62, 1.10, cl);
@@ -201,7 +217,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(bladeN * sign(dot(bladeN, cameraPosition - bladePos)), vec3(0., 1., 0.), .55));')
         .replace('#include <begin_vertex>', 'vec3 transformed = bladePos;')
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vTint;')
+        .replace('#include <common>', '#include <common>\nvarying float vThrough; varying float vT; varying vec3 vTint; varying float vCover;')
         .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
         .replace('#include <map_fragment>', `
           #include <map_fragment>
@@ -210,7 +226,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, uWet);')
         // Both faces of a blade are lit by the same soft normal.
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35, 1., vT);\nreflectedLight.indirectSpecular *= vT * .6;')
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(.35, 1., vT) * (1. - vCover);\nreflectedLight.directDiffuse *= 1. - .82 * vCover;\nreflectedLight.indirectSpecular *= vT * .6 * (1. - vCover);')
     }
     return { geometry: g, material: m }
   }, [blade, count, span, coarse])

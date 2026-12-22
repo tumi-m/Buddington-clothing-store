@@ -65,7 +65,12 @@ export function Scene(p: SceneProps) {
       sun.current.color.copy(live.sun)
       sun.current.intensity = live.sunPower * Math.max(over, 0.12)
     }
-    if (lamp.current) lamp.current.intensity = live.lamp * 34
+    if (lamp.current) {
+      lamp.current.intensity = live.lamp * 40
+      // Lights aim at the origin unless told otherwise, and the origin is the grass.
+      lamp.current.target.position.set(0, 1.12, 0)
+      lamp.current.target.updateMatrixWorld()
+    }
   }, 0)
 
   const aspect = size.width / size.height
@@ -76,7 +81,10 @@ export function Scene(p: SceneProps) {
   return (
     <>
       <SkyDome detail={p.quality === 'high' ? 5 : 4} />
+      {/* Keyed on the map size: three keeps the first shadow texture it makes, so
+          resizing in place draws the shadow into one corner and loses it. */}
       <directionalLight
+        key={map}
         ref={sun}
         position={[KEY_DIR.x * 14, KEY_DIR.y * 14, KEY_DIR.z * 14]}
         castShadow
@@ -94,12 +102,12 @@ export function Scene(p: SceneProps) {
       {/* The work light. It is a shoot; at night somebody switches one on. */}
       <spotLight
         ref={lamp}
-        position={[2.5, 2.9, 2.5]}
-        angle={0.42}
+        position={[2.7, 2.2, 2.7]}
+        angle={0.3}
         penumbra={1}
         decay={2}
         distance={14}
-        color="#ffe2c4"
+        color="#ffe8d2"
         intensity={0}
       />
       <Nature quality={p.quality} />
