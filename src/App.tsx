@@ -182,13 +182,14 @@ export default function App() {
 
 function MissingProduct({ onBack }: { onBack: () => void }) {
   return (
-    <div className="gutter mx-auto max-w-[1200px] py-24 text-center">
-      <p className="mt-5 text-[1.5rem] font-medium text-ink">
-        That piece is no longer in the collection.
-      </p>
-      <button onClick={onBack} className="btn-primary mt-7">
-        Back to the collection
-      </button>
-    </div>
+    <section className="gutter flex min-h-[calc(100svh-4rem)] flex-col justify-between gap-10 bg-fog pb-[min(2.5rem,6svh)] pt-[min(3rem,6svh)]">
+      <h1 className="film-display text-[min(clamp(3rem,13vw,12rem),22svh)] uppercase">
+        That piece<br />is gone.
+      </h1>
+      <div>
+        <p className="mb-6 max-w-[34rem] text-[1.05rem] leading-relaxed">The rest of the collection is still here.</p>
+        <button onClick={onBack} className="btn-primary">Back to the collection</button>
+      </div>
+    </section>
   )
 }

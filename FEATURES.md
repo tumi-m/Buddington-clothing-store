@@ -20,12 +20,12 @@ NEVER set `verified` without evidence (test pass / rendered route / observed res
 | F13 | Garment images | As a shopper, I see each piece properly: front, back, side and macro. | Cycles stills of the same draped garments the Experience uses; a missing file falls back to a flat ground with the style code, never a broken image. | src/components/AssetPlate.tsx, src/data/products.ts, public/renders | verified | | Audit: every image on Home, Collection, six product pages and Ghost loads; none lacks alt text |
 | F14 | Shop card hover | As a shopper, hovering or focusing a card answers. | The name opens to full width; no motion under reduced-motion. | src/components/Shop.tsx, src/index.css | verified | | Rendered with hover and with keyboard focus |
 | F15 | Badges and signal red | As a shopper, I see NEW and LAST PIECE marks. | Signal red marks LAST PIECE only, at most once per screen. | src/components/Shop.tsx | verified | | Rendered: one LAST PIECE mark in the collection |
-| F16 | Shop empty state | As a shopper, filtering to an empty category tells me and offers reset. | "NO PIECES…" + VIEW ALL button when shown.length===0. | src/components/Shop.tsx | story-written | | |
+| F16 | Shop empty state | As a shopper, filtering to an empty category tells me and offers reset. | Every filter has at least one piece in it; if one ever comes up empty the page says "Nothing hangs here yet." An unknown filter from an older release shows everything. | src/components/Shop.tsx | verified | | Chromium: 6, 3, 1, 1, 1 pieces; unknown filter falls back to all six. The empty message itself cannot be reached with the current catalogue. |
 | F17 | Product detail | As a shopper, I read a product's full details. | Scrolling gallery, sticky buying column, spec table, previous and next piece. | src/components/ProductDetail.tsx | verified | | Audit opens all six; 8 images each, no sideways scroll |
-| F18 | Product detail back link | As a shopper, I return to the grid from a product. | "← THE COLLECTION" calls onBack → view=shop. | src/components/ProductDetail.tsx, src/App.tsx | story-written | | |
+| F18 | Product detail back link | As a shopper, I return to the grid from a product. | "Back to the collection" returns to the grid with its filter and place kept. | src/components/ProductDetail.tsx, src/App.tsx | verified | | Chromium: left at 604 px, came back at 604 px |
 | F19 | Spec table | As a shopper, I read colour, cloth, cut, fit and care without opening anything. | A ruled table; the old accordion is gone. Care lines appear only where the house has supplied them. | src/components/ProductDetail.tsx | verified | | Rendered at 390 and 1440 |
 | F20 | Add to bag, checkout | As a shopper, I choose a size, add to the bag and check out. | Size is required; the bag persists; checkout validates inline and says plainly that it is a demonstration. | src/components/ProductDetail.tsx, CartDrawer.tsx, src/cart/CartContext.tsx | verified | | Playtest at both sizes: size is required, 9 invalid fields reported, focus returns to the bag on Escape |
-| F21 | Missing-product fallback | As a shopper, an invalid product id shows a graceful message. | MissingProduct renders "NOT FOUND" + back link. | src/App.tsx | story-written | | |
+| F21 | Missing-product fallback | As a shopper, an invalid product id shows a graceful message. | "That piece is gone." with a way back to the collection. | src/App.tsx | verified | | Chromium: opened a piece that does not exist, 1440 and 390 wide; the way back works |
 | F22 | GHOST page | As a visitor, Ghost pieces are cut into strips that only line up when I pay attention. | Alternating negative strips close on hover, focus or tap. | src/components/GhostCapsule.tsx, src/index.css | verified | | Rendered at rest and closed at 1440 and 390 |
 | F23 | GHOST pieces | As a shopper, I can see and buy the three pieces in dazzle. | Three pieces rendered in the Ghost print; each can be added to the bag. | src/components/GhostCapsule.tsx, scripts/blender/dazzle.py | verified | | Audit: three add controls; playtest adds one |
 | F24 | GHOST honesty line | As a visitor, I see an honest framing note about Ghost. | "Ghost is an aesthetic homage to adversarial fashion, not a guaranteed defeat of computer vision." | src/components/GhostCapsule.tsx | verified | | Rendered at 390 and 1440 |
@@ -49,17 +49,6 @@ NEVER set `verified` without evidence (test pass / rendered route / observed res
 | F42 | Back and Forward | As a visitor, my phone's Back button undoes the last step. | Each view, the bag and the checkout are one history entry each, with nothing in the URL. Coming back to the collection keeps the filter and the place. From the first page, Back leaves the site. | src/hooks/useEntry.ts, src/App.tsx, src/cart/CartContext.tsx | testing | | |
 | F43 | The field did not load | As a visitor whose connection dropped, the shop stays up. | If the field's download fails the bar stays, one sentence says so, with "Try again" and "Back". A missing build file answers 404 instead of the page. | src/components/FieldGate.tsx, netlify.toml | testing | | |
 
-## Phase 1 summary
-- 31 features enumerated from the code, each with a user story + expected behaviour.
-- Status all `story-written`. No testing or fixing performed yet.
-- Known pre-existing non-issue: vite warns the Three.js bundle chunk > 500 kB (cosmetic, unrelated to this upgrade).
-
-## Build task inserted: Experience carousel + physics + UI fixes
-- F32 and F33 added to track the new Experience page upgrades.
-- QA loop paused while feature is built and verified.
-
-## Next
-Verify build, then resume Phase 2 (TEST & DOCUMENT). Type `continue` to proceed.
 ## Build task inserted: Sound dock (Spotify / Apple Music)
 - F34–F39 added. Pasted-link playback, persistence across views, exclusivity and placement are verified in Chromium; the two account connections are verified only against stand-ins for the vendors (their hosts are unreachable from the build sandbox), so they stay at `testing` until run with real credentials.
 - F25 used to blank the whole site when its studio HDR could not load. The field now makes its own light and fetches nothing from outside; if it cannot draw at all, the piece is shown as a still.

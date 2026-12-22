@@ -271,7 +271,8 @@ function NameBlock({ name }: { name: string }) {
 // ── Facts ───────────────────────────────────────────────────────────────────
 
 function Spec({ product }: { product: Product }) {
-  const rows = [{ label: 'Colour', value: product.colorway }, ...product.spec]
+  // Fit is said beside the sizes, where it is needed. Once is enough.
+  const rows = [{ label: 'Colour', value: product.colorway }, ...product.spec.filter(s => s.label !== 'Fit')]
   return (
     <section aria-label={`${product.name}, facts`} className="bg-paper">
       <dl>
