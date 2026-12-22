@@ -223,8 +223,10 @@ for the signature move. The engine was not edited.
 
 Everything above is the brief as it was written and built. What is live differs:
 
-- **Eleven acts, in a new order:** pulse, impatience, curiosity, amusement,
-  stillness (still the peak), warmth, desire, appetite, play, intrigue, decision.
+- **Ten acts, in a new order:** pulse, impatience, curiosity, stillness (still the
+  peak), warmth, desire, appetite, play, intrigue, decision.
+- **Amusement is gone.** The parody tee carries another brand's artwork. It stays
+  off the site until someone has cleared it.
 - **The authored silence is gone.** Seen cold, an empty dark screen read as a
   page that had failed to load, not as a breath before the peak.
 - **The wordmark moved down the page.** It now follows the hand-off, so the brand

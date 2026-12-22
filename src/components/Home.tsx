@@ -2,7 +2,7 @@
 // Home: "Stand still". Built with the scroll-craft procedure; the brief, the
 // feeling curve and the score are in scrollcraft/builds/buddington-still/.
 //
-// Grammar: rhythmic cutlist. Twelve short sections, each painting its own
+// Grammar: rhythmic cutlist. Ten short sections, each painting its own
 // ground and ending on a hard edge. Nothing is pinned, nothing has dwell, and
 // no layer moves at a scroll-position rate (the grammar bans parallax).
 //
@@ -19,7 +19,6 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { View } from '../types'
 import { PRODUCTS, formatPrice, getProductById } from '../data/products'
 import { useStillness } from '../hooks/useStillness'
-import { useTilt } from '../hooks/useTilt'
 import { Reveal } from './Motion'
 import { SoundRow } from './MusicDock'
 import '../home.css'
@@ -183,7 +182,6 @@ function GaleFilm() {
 export function Home({ onNavigate, onOpenProduct }: HomeProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const peakRef = useRef<HTMLDivElement>(null)
-  const tilt = useTilt(7)
   useStillness(rootRef, peakRef)
   // The page opens mid-rush once the hero's planes are on screen, so the
   // mechanic teaches itself without a "scroll" cue.
@@ -319,33 +317,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 4 · Amusement ──────────────────────────────────────────────── */}
-      <Cut span={0.95} label="We are not that serious" className="grid items-center bg-accent-deep text-white md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="gutter z-[1] pt-16 md:py-16 md:pr-0">
-          <Reveal as="h2" variant="up" className="film-display whitespace-nowrap uppercase" style={{ fontSize: 'clamp(3rem, 7.2vw, 8rem)' }}>
-            We're<br />not that<br />serious.
-          </Reveal>
-          <Reveal as="p" variant="up" delay={70} className="mt-6 text-[1.05rem] text-white/90">
-            Los Buddington Hermanos. <span className="whitespace-nowrap">Yes, really.</span>
-          </Reveal>
-          <CampaignNote className="mt-3" />
-        </div>
-        <div className="flex justify-center px-2 pb-6 pt-6 md:px-0 md:pb-0 md:pt-0">
-          <div ref={tilt} className="tilt w-[min(94vw,46rem)] md:w-[min(54vw,94svh)]">
-            <img
-              src="/film/hermanos-cut.webp"
-              alt="A light blue tee printed with two cartoon chickens and the words Los Buddington Hermanos."
-              loading="lazy"
-              decoding="async"
-              className="h-auto w-full"
-              width={1011}
-              height={961}
-            />
-          </div>
-        </div>
-      </Cut>
-
-      {/* ── 5 · Stillness · PEAK ───────────────────────────────────────────
+      {/* ── 4 · Stillness · PEAK ───────────────────────────────────────────
           The largest span on the page. The last line only appears once the
           visitor has stopped scrolling with the crowd on screen. */}
       <div ref={peakRef} data-still="0">
@@ -379,7 +351,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </Cut>
       </div>
 
-      {/* ── 6 · Warmth ─────────────────────────────────────────────────────
+      {/* ── 5 · Warmth ─────────────────────────────────────────────────────
           One city on each side, and the bag between them. The photograph is the
           whole section; its backdrop runs on upwards to make room for the line. */}
       <section aria-label="Cape Town to Tokyo, hand to hand" className="handoff relative isolate overflow-hidden text-ink">
@@ -398,7 +370,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </h2>
       </section>
 
-      {/* ── 7 · Desire ─────────────────────────────────────────────────────
+      {/* ── 6 · Desire ─────────────────────────────────────────────────────
           The mark he wore, the mark on the bag, and now the mark alone, in its
           two materials: fleece and glass. Each is shown whole, or it is noise, and
           the glass is centred by its letters, not by the edges of its file. */}
@@ -437,7 +409,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </section>
 
-      {/* ── 8 · Appetite ───────────────────────────────────────────────────
+      {/* ── 7 · Appetite ───────────────────────────────────────────────────
           The collection on one rail, every piece at the same scale. The one
           you reach for gets the room. */}
       <Cut span={1} label="Six pieces" className="flex flex-col bg-fog text-ink">
@@ -462,7 +434,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </ul>
       </Cut>
 
-      {/* ── 9 · Play ──────────────────────────────────────────────────────
+      {/* ── 8 · Play ──────────────────────────────────────────────────────
           Not an illustration of the experience: a frame out of it. */}
       <Cut span={1} label="Put it in a gale" className="flex flex-col justify-between bg-ink text-white">
         <GaleFilm />
@@ -478,7 +450,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 10 · Intrigue ──────────────────────────────────────────────────
+      {/* ── 9 · Intrigue ──────────────────────────────────────────────────
           The jacket is already here. It carries the same print as the wall, in
           register, so while the page is still there is nothing to see. */}
       <Cut span={1} label="Ghost" className="flex items-end bg-ink text-white">
@@ -496,7 +468,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 11 · Decision ──────────────────────────────────────────────────
+      {/* ── 10 · Decision ──────────────────────────────────────────────────
           The last cut is the action, at full bleed, and it holds. No footer
           after it: an ending that turns into a footer is not an ending. The
           small print and, on phones, the sound control sit on its own ground. */}
