@@ -118,12 +118,15 @@ Generated (code, in public/generated/ — run `node scripts/gen-assets.mjs`):
 
 Existing photos in repo (public/images/ — slideshow art for the 3D cloth, NOT garment
 product shots; not wired into the editorial screens):
-  IMG_5678.PNG, IMG_5821.jpg, IMG_5822.jpg, IMG_5888.PNG, IMG_5912.PNG, IMG_6300.PNG.
+  IMG_5678.PNG, IMG_5821.jpg, IMG_5822.jpg, IMG_5888.PNG, IMG_5912.PNG.
+
+Held back (specs/held/, never served): IMG_6300.PNG, the parody tee. Its print is another
+  brand's artwork. It returns to public/ only once someone has cleared it.
 
 Existing photos wired into the storefront:
   - Hero photo (home, right column): public/images/IMG_5678.PNG.
   - Product front plates (shop + detail): public/images/IMG_5678.PNG, IMG_5821.jpg, IMG_5822.jpg,
-    IMG_5888.PNG, IMG_5912.PNG, IMG_6300.PNG.
+    IMG_5888.PNG, IMG_5912.PNG.
   - GHOST item plates: public/images/IMG_5678.PNG, IMG_5888.PNG, IMG_5912.PNG.
 
 Missing (the shopping list — filled per task via MISSING ASSETS):
