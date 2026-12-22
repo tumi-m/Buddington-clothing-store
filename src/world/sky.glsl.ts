@@ -45,11 +45,11 @@ export const SKY_GLSL = /* glsl */ `
     float s = max(dot(d, uSunDir), 0.0);
     float veil = 1.0 - 0.82 * uCloud * uCloud;
     c += uSun * uSunPower * veil * (0.030 * pow(s, 4.0) + 0.075 * pow(s, 28.0) + 0.22 * pow(s, 320.0));
-    c += uSun * uSunPower * veil * smoothstep(0.99985, 0.99996, s) * 14.0;
     return c;
   }
   vec3 skyAt(vec3 d, float drift) {
     vec3 c = clearSky(d);
+    float cover = 0.0;
     if (uStars > 0.01 && d.y > 0.0) {
       vec2 g = vec2(atan(d.x, -d.z) * 58.0, d.y * 74.0);
       vec2 id = floor(g);
@@ -70,8 +70,15 @@ export const SKY_GLSL = /* glsl */ `
       vec3 col = mix(uCloudDark, uCloudLit, lit);
       col += uSun * uSunPower * near * (1.0 - a * 0.75) * 0.16 * (1.0 - 0.8 * uCloud * uCloud);
       float fade = smoothstep(0.004, 0.13, d.y);
-      c = mix(c, col, a * fade * 0.94);
+      cover = a * fade;
+      c = mix(c, col, cover * 0.94);
     }
+    // The disc shines through cloud or is lost in it, never in front of it, and
+    // the lens spreads it: there is no hard edge on the sun.
+    float s = max(dot(d, uSunDir), 0.0);
+    float through = pow(1.0 - 0.96 * cover, 3.0);
+    float veil = 1.0 - 0.82 * uCloud * uCloud;
+    c += uSun * uSunPower * veil * (through * 5.0 * smoothstep(0.99990, 0.99999, s) + (0.25 + 0.75 * through) * (0.50 * pow(s, 5200.0) + 0.12 * pow(s, 700.0)));
     return c * uSkyPower;
   }
 `

@@ -37,7 +37,7 @@
 .xp-line {
   position: absolute; left: 0; bottom: 0;
   max-width: 12.5em;
-  font-size: clamp(2.1rem, 6.4vw, 6.2rem); line-height: 0.92; font-weight: 800; letter-spacing: -0.03em;
+  font-size: clamp(2.1rem, 6.4vw, 6.2rem); line-height: 0.92; font-weight: 800; letter-spacing: -0.03em; word-spacing: 0.08em;
   font-stretch: 78%;
   text-wrap: balance;
   transition: clip-path 620ms cubic-bezier(0.16, 1, 0.3, 1), transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
