@@ -374,11 +374,13 @@ h1, h2, h3 {
   animation: buddington-cue 2.4s ease-in-out infinite;
 }
 
-/* Focus: one ring, and its colour follows the ground it sits on. */
+/* Focus: one ring, and its colour follows the ground it sits on. A control's own
+   colour is that ground only when the ring is drawn inside it (.ring-in); drawn
+   outside, the ring lies on whatever the control stands on. */
 :root { --focus: #3a56e0; }
-.bg-paper, .bg-paper-2, .bg-fog { --focus: #3a56e0; }
-.bg-ink, .bg-dark-bg, .bg-dark-card, .glass { --focus: #8ea0ff; }
-.bg-accent-deep { --focus: #ffffff; }
+:is(.bg-paper, .bg-paper-2, .bg-fog):not(:is(a, button):not(.ring-in)) { --focus: #3a56e0; }
+:is(.bg-ink, .bg-dark-bg, .bg-dark-card, .glass):not(:is(a, button):not(.ring-in)) { --focus: #8ea0ff; }
+.bg-accent-deep:not(:is(a, button):not(.ring-in)) { --focus: #ffffff; }
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -575,6 +577,9 @@ input[type="range"]::-moz-range-thumb {
 }
 .size-word { --calm: 88%; --gale: 125%; }
 .add-word  { --calm: 100%; --gale: 125%; }
+/* Two Ghost pieces side by side on a small tablet leave the words no room to open. */
+@media (min-width: 768px) and (max-width: 899px) { .ghost-pair .add-word { --gale: 100%; } }
+@media (max-width: 339px) { .add-word { --gale: 112%; } }
 
 /* The name block. --em is each word's own size and --ratio the height of the
    block over its width, both set by NameBlock, so that a word fills 100cqw
@@ -673,7 +678,7 @@ input[type="range"]::-moz-range-thumb {
 .strips:focus-visible,
 .strips.is-whole { --shut: 0; }
 /* Down slowly enough to be watched; up again at once. */
-.strips-arrive:not(.is-whole) { transition-duration: 620ms; }
+.strips-arrive:not(.is-whole, :hover, :focus-visible) { transition-duration: 620ms; }
 @media (hover: hover) {
   .strips:hover { --shut: 0; }
 }

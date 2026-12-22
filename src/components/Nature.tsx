@@ -60,7 +60,7 @@ const COVER = /* glsl */ `
     w = mix(w, .092, smoothstep(.12, .80, h));
     w = mix(w, .130, smoothstep(.80, 1.10, h));
     w = mix(w, .052, smoothstep(1.40, 1.51, h));
-    float skull = 1. - pow((h - 1.645) / .125, 2.);
+    float up1 = (h - 1.645) / .125, skull = 1. - up1 * up1;
     w = max(w * step(h, 1.60), .098 * sqrt(max(skull, 0.)));
     float soft = .007 + .017 * max(h, 0.);
     return (1. - smoothstep(w - soft, w + soft, s)) * smoothstep(-.10, -.05, h) * step(.001, w) * smoothstep(3., 9., uSunPower);
@@ -142,7 +142,8 @@ function Ground() {
         .replace('#include <aomap_fragment>', `float cover = coverAt(vAt.xz);
           // The sky is not all it reflects: low down there are reeds in the way.
           vec3 back = reflect(normalize(vAt - cameraPosition), normalize((vec4(normal, 0.) * viewMatrix).xyz));
-          float reeds = .12 + .15 * n2(vec2(atan(back.x, back.z) * 5., 3.)) + .05 * n2(vec2(atan(back.x, back.z) * 17., 7.));
+          // The angle starts and ends behind the camera, or the join is a line in the water.
+          float reeds = .12 + .15 * n2(vec2(atan(back.x, -back.z) * 5., 3.)) + .05 * n2(vec2(atan(back.x, -back.z) * 17., 7.));
           reflectedLight.indirectSpecular *= mix(1., mix(.20, .60, smoothstep(reeds - .11, reeds + .13, back.y)), smoothstep(0., .5, pool)); reflectedLight.indirectDiffuse *= 1. - cover; reflectedLight.directDiffuse *= (1. - .82 * cover) * (1. - .96 * wearerAt(vAt.xz, 0.));`)
         .replace('#include <map_fragment>', `
           // A second, larger, turned copy hides the tile.

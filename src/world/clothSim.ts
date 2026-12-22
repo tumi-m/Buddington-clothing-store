@@ -68,7 +68,7 @@ export class ClothSim {
   private readonly hold: Float32Array
   /** 1 in the body of the garment, less down a sleeve, which has an arm in it. */
   private readonly loose: Float32Array
-  /** The same, by point: 1 on a sleeve. */
+  /** The same, by point: 1 on a sleeve, and on a trouser leg. */
   private readonly arm: Float32Array
   private readonly links: Uint16Array
   private readonly linkLen: Float32Array
@@ -114,7 +114,14 @@ export class ClothSim {
     this.hold = asset.hold
     this.pairs = asset.pairs
     this.arm = new Float32Array(n)
-    for (let i = 0; i < n; i++) this.arm[i] = this.rest[i * 3 + 1] > 0.86 ? Math.min(1, Math.max(0, (Math.abs(this.rest[i * 3]) - 0.19) / 0.05)) : 0
+    let top = 0
+    for (let i = 0; i < n; i++) top = Math.max(top, this.rest[i * 3 + 1])
+    // What ends at the waist is trousers, and has a leg in each leg.
+    const legs = top < 1.2
+    for (let i = 0; i < n; i++) {
+      const x = Math.abs(this.rest[i * 3]), y = this.rest[i * 3 + 1]
+      this.arm[i] = Math.min(1, Math.max(0, legs ? (0.84 - y) / 0.1 : y > 0.86 ? (x - 0.19) / 0.05 : 0))
+    }
     this.cord = new Float32Array(n)
     if (spec.cord) {
       const ends = [Infinity, Infinity]
@@ -132,7 +139,7 @@ export class ClothSim {
       const [i, j, k] = [this.tris[t] * 3, this.tris[t + 1] * 3, this.tris[t + 2] * 3]
       const x = Math.abs(this.rest[i] + this.rest[j] + this.rest[k]) / 3
       const y = (this.rest[i + 1] + this.rest[j + 1] + this.rest[k + 1]) / 3
-      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.5 : 1
+      this.loose[t / 3] = legs ? 0.6 : y > 0.86 && x > 0.2 ? 0.5 : 1
     }
     this.bones = new Float32Array(n * 8)
 
@@ -189,14 +196,16 @@ export class ClothSim {
     }
 
     // A gale moves a sleeve further in a step than an arm is thick, so a sleeve
-    // point also remembers which side of the arm it started on.
+    // point also remembers which side of the arm it started on. So does a trouser
+    // leg, or a gust passes the front of it through the shin and leaves it there.
     this.armCap = new Int8Array(n).fill(-1)
     this.armSide = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) {
       if (this.arm[i] < 0.5) continue
       let best = 0.12
       WEARER.forEach((c, k) => {
-        if (Math.abs(c[0]) < 0.165 || c[0] * this.rest[i * 3] < 0 || c[1] < 0.95) return
+        const limb = legs ? c[1] < 0.95 && Math.abs(c[0]) > 0.08 : c[1] > 0.95 && Math.abs(c[0]) > 0.165
+        if (!limb || c[0] * this.rest[i * 3] < 0) return
         const d = this.capDistance(i, k)
         if (d < best) { best = d; this.armCap[i] = k }
       })

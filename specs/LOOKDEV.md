@@ -48,7 +48,8 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
   half, the mountain a third. Nothing in the distance may be as dark as the
   garment's own shadow.
 - Weather is a change of light first and particles second.
-- Night is lit by a lamp you can see. No light without a source.
+- Night is lit by a lamp you can see. No light without a source. A wet night has a second:
+  low cloud over a city glows, so rain and hail are less dark than a clear sky.
 - The cloth is part white-balanced under a warm sun: obsidian must not sell as brown.
 - Palette: cold grass, slate water, bone sky, one cobalt accent in the UI only.
 
@@ -68,6 +69,7 @@ Everything else (reeds, water, cattle, hippos) is found, not presented.
 - Under rain cloud a silk lights the garment. A black jacket is not a hole.
 - A turned edge shows its outer cloth. Lining is seen only by looking into the piece.
 - A hem on a cord stays gathered to the wearer; a cut hem goes where the wind goes.
+  A sleeve has an arm in it and a trouser leg has a leg in it, at any wind.
 
 ## Motion
 

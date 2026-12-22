@@ -48,8 +48,8 @@
 .hero-foot {
   position: absolute;
   inset: auto 0 0;
-  height: 14rem;
-  background: linear-gradient(to top, rgb(11 13 18 / 0.92), rgb(11 13 18 / 0.72) 8.5rem, transparent);
+  height: 16rem;
+  background: linear-gradient(to top, rgb(11 13 18 / 0.92), rgb(11 13 18 / 0.8) 10rem, transparent);
 }
 .hero-stack {
   position: absolute;

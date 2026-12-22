@@ -123,7 +123,7 @@ function Ticket({ piece, whole, onToggle, wide = false }: TicketProps) {
           type="button"
           onClick={onToggle}
           aria-pressed={whole}
-          aria-label={`See ${piece.name} whole`}
+          aria-label={`See it whole: ${piece.name}`}
           className={`ring-in flex items-center gap-2.5 whitespace-nowrap border-t border-white/25 px-4 text-left text-[1rem] font-bold transition-colors duration-150 ${wide ? 'sm:px-6 md:border-l md:border-t-0 lg:px-8' : 'lg:px-10'} ${
             whole ? 'bg-paper text-ink' : 'hover:bg-white/10'
           }`}
@@ -134,7 +134,7 @@ function Ticket({ piece, whole, onToggle, wide = false }: TicketProps) {
         <button
           type="button"
           onClick={add}
-          aria-label={`Add ${piece.name} to bag`}
+          aria-label={`Add to bag: ${piece.name}`}
           className="gauge-host ring-in flex items-center whitespace-nowrap bg-accent-deep px-4 text-left text-white transition-colors duration-150 hover:bg-paper hover:text-ink lg:px-8"
         >
           <span className="add-word gauge text-[1.15rem] font-extrabold uppercase tracking-[-0.02em] min-[360px]:text-[1.3rem]">Add to bag</span>
@@ -184,7 +184,7 @@ function Ending({ piece, onTry }: { piece: GhostPiece; onTry: () => void }) {
         <button
           type="button"
           onClick={onTry}
-          aria-label={`Try the ${piece.name} in the weather`}
+          aria-label={`Try it in the weather: ${piece.name}`}
           className="min-h-[3.5rem] shrink-0 bg-paper px-8 text-[1.05rem] font-bold text-ink transition-colors duration-150 hover:bg-ink hover:text-paper"
         >
           Try it in the weather
@@ -222,7 +222,7 @@ export function GhostCapsule({ onViewInElements }: GhostCapsuleProps) {
       </section>
 
       <div className="safe-x border-t border-white/25">
-        <div className="grid gap-px bg-white/25 md:grid-cols-12">
+        <div className="ghost-pair grid gap-px bg-white/25 md:grid-cols-12">
           <div className="flex flex-col bg-ink md:col-span-7">
             <Piece piece={hood} strips={8} crowd={0.62} className="h-[clamp(24rem,88svh,52rem)]" />
           </div>

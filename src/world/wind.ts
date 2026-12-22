@@ -73,8 +73,9 @@ function gust(x: number, z: number): number {
   return Math.min(1, Math.max(0, 0.5 + 0.36 * a + 0.16 * b))
 }
 
-/** Air speed in m/s passing a point on the garment. At the mark on the machine's
- *  dial it is past 17.2, which is where the Beaufort scale begins to say gale. */
+/** Air speed in m/s passing a point on the garment. With the machine
+ *  at the mark on its dial it averages about 21 and gusts to 28. The Beaufort scale
+ *  begins to say gale at 17.2. */
 export function airspeed(x: number, y: number, z: number): number {
   const s = windUniforms.uWind.value
   const dx = x - MACHINE.x

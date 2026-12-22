@@ -40,12 +40,14 @@ const DAY: Record<Weather, Row> = {
   hail: ['#efe6c4', '#3a4850', '#8f9a92', '#808d88', '#b0b8ab', '#333e45', 2.0, 0.80, 0.021, 1.0],
 }
 
+// A low cloud over a city is lit from below, so a wet night is less dark than a
+// clear one, not more. It is what keeps the half the lamp cannot reach in view.
 const NIGHT: Record<Weather, Row> = {
   sunny: ['#a9c3ee', '#07101f', '#1d2c44', '#18263c', '#54657f', '#0b1424', 1.5, 0.44, 0.0115, 0.36],
   windy: ['#a9c3ee', '#08111f', '#1c2a3f', '#172438', '#5a6a82', '#0a1220', 1.35, 0.44, 0.0105, 0.58],
-  rain: ['#8fa5c4', '#090e17', '#171f2b', '#141b26', '#262f3d', '#080c13', 0.35, 0.32, 0.026, 0.98],
+  rain: ['#8fa5c4', '#121a2a', '#35425a', '#28344a', '#47546b', '#151d2b', 0.7, 0.72, 0.024, 0.98],
   snow: ['#a9bcd8', '#10182a', '#28344a', '#222d42', '#3d4a60', '#0f1726', 0.7, 0.42, 0.027, 0.9],
-  hail: ['#93a8c4', '#070c14', '#161e29', '#121923', '#232c39', '#060a10', 0.45, 0.32, 0.023, 1.0],
+  hail: ['#93a8c4', '#0f1725', '#303d52', '#253145', '#414e63', '#121a27', 0.8, 0.72, 0.022, 1.0],
 }
 
 const COLOURS = ['sun', 'zenith', 'horizon', 'haze', 'cloudLit', 'cloudDark'] as const

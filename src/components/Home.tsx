@@ -148,7 +148,7 @@ const CLOTHS = [
   { id: 'verge-overshirt', cloth: 'Waxed cotton', piece: 'Verge Overshirt', at: '62% 50%' },
 ] as const
 
-/** Beside each garment that is only in a photograph: it has no page to open. */
+/** Beside a garment somebody is wearing in a photograph: it has no page to open. */
 function CampaignNote({ className = '' }: { className?: string }) {
   return (
     <p className={`text-[0.88rem] leading-snug text-white/90 max-[359px]:text-[0.84rem] max-[359px]:[font-stretch:84%] md:text-[0.95rem] ${className}`}>
@@ -360,7 +360,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           </div>
           {/* Stops short of the hoodie's wordmark: that is the product, and a
               band scrim across it would sell a dimmer garment than the photo. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[26%] bg-gradient-to-t from-dark-bg/90 via-dark-bg/60 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[26%] min-h-[13rem] md:min-h-[17.5rem] bg-gradient-to-t from-dark-bg/90 via-dark-bg/75 via-60% to-transparent" />
 
           {/* Beside his head on a wide screen, above it on a tall one. Broken by
               hand, so it can never run across his face. */}

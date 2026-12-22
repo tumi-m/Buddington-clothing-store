@@ -140,7 +140,7 @@ export function UI(p: UIProps) {
           <button
             type="button"
             className="xp-add"
-            aria-label={`Add ${piece.name} to bag`}
+            aria-label={`Add to bag: ${piece.name}`}
             onClick={() => addItem({
               id: piece.id, code: piece.code, name: piece.name, price: piece.priceValue, currency: piece.currency, image: piece.image,
             })}

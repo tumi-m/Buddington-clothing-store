@@ -223,7 +223,7 @@ function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements 
         <button
           type="button"
           onClick={quickAdd}
-          aria-label={`Add ${product.name} to bag`}
+          aria-label={`Add to bag: ${product.name}`}
           className={`piece-act ring-in transition-colors duration-150 hover:bg-accent-deep hover:text-white ${rule}`}
         >
           Add to bag <span aria-hidden="true">+</span>
@@ -231,7 +231,7 @@ function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements 
         <button
           type="button"
           onClick={onViewInElements}
-          aria-label={`Try ${product.name} in the weather`}
+          aria-label={`Try it in the weather: ${product.name}`}
           className={`piece-act ring-in transition-colors duration-150 ${rule} ${ink ? 'hover:bg-paper hover:text-ink' : 'hover:bg-ink hover:text-paper'}`}
         >
           Try it in the weather <span aria-hidden="true">→</span>
