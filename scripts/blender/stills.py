@@ -20,11 +20,11 @@ TILE, N = 0.2, 2048
 W, H, PXM = 1200, 1500, 1500 / 1.33
 
 SAMPLES = {
-    'obsidian-coat': dict(weave='melton', outer='#292a30', lining='#6a6058', metal='#0f0f10', rough=.92, sheen=.35),
+    'obsidian-coat': dict(weave='melton', outer='#292a30', lining='#6a6058', metal='#0f0f10', rough=.92, sheen=.30, spec=.10, matte=.8, felled=True, fuzz=(230000, .0021, .000017)),
     'void-jacket': dict(weave='shell', outer='#33363b', lining='#777a7c', trim='#2a2c30', rib='#222428', tape='#5a5f66', metal='#15161a', rough=.46, sheen=.03),
     'dusk-trousers': dict(weave='twill', outer='#43443a', lining='#8d8880', metal='#121215', rough=.84, sheen=.12),
-    'ashford-blazer': dict(weave='mohair', outer='#a29b8e', lining='#5f5a55', metal='#3a332c', rough=.8, sheen=.22),
-    'monolith-knit': dict(weave='merino', outer='#34363a', lining='#2b2d30', rib='#303236', metal='#111111', rough=.95, sheen=.3),
+    'ashford-blazer': dict(weave='mohair', outer='#a29b8e', lining='#5f5a55', metal='#3a332c', rough=.8, sheen=.22, felled=True, fuzz=(26000, .0034, .000014)),
+    'monolith-knit': dict(weave='merino', outer='#34363a', lining='#2b2d30', rib='#303236', metal='#111111', rough=.95, sheen=.36, spec=.22, matte=.25, fuzz=(90000, .0026, .000014)),
     'verge-overshirt': dict(weave='waxed', outer='#5a666e', lining='#8b8a80', metal='#1d2226', rough=.56, sheen=.03),
     'ghost-01': dict(weave='shell', outer='#ffffff', lining='#2a2b2e', tape='#101114', metal='#0c0c0e', rough=.55, sheen=.03, dazzle=True),
     'ghost-02': dict(weave='fleece', outer='#ffffff', lining='#1d1e21', tape='#101114', metal='#0c0c0e', rough=.9, sheen=.15, dazzle=True),
@@ -85,9 +85,16 @@ def cloth(kind):
     T = 2 * np.pi
     a, b, c = noise(8, 1), noise(32, 2), noise(110, 3)
     if kind == 'melton':
-        f = fibres(90000, 5, .7, 5)
-        h = .55 * f + .25 * c + .20 * b
-        return h, .80 + .45 * f + .12 * (b - .5)
+        # Milled until the weave is gone: a felt of short hair brushed one way,
+        # longer hairs lying over it, and the unevenness the fulling leaves.
+        nap = fibres(170000, 3, .45, 5, bias=np.pi / 2)
+        felt = fibres(120000, 2.4, .5, 15)
+        stray = fibres(9000, 7, .4, 25)
+        pale = fibres(2600, 5, .4, 35)
+        mill = .6 * noise(14, 41) + .4 * noise(46, 42)
+        h = .34 * nap + .26 * felt + .16 * stray + .10 * c + .30 * mill
+        t = .62 + .42 * nap + .30 * felt + .22 * stray + .55 * pale + .18 * (mill - .5) + .08 * (a - .5)
+        return h, t * 1.12 / t.mean()
     if kind == 'mohair':
         w = np.abs(np.sin(u * 110 * np.pi)); q = np.abs(np.sin(v * 96 * np.pi))
         over = ((u * 110).astype(int) + (v * 96).astype(int)) % 2
@@ -219,7 +226,9 @@ def materials(s, me, tmp, height, tone):
             dash = n('MapRange', i0=n.math('SINE', n.math('MULTIPLY', run, 2 * np.pi / .0052)), i1=-.55, i2=-.35, i3=0.0, i4=1.0).outputs[0]
             thread = n.math('MULTIPLY', n.math('MAXIMUM', n.line(seam, .0062, .00036), n.line(hem, .0210, .00036)), dash)
             groove = n.math('MAXIMUM', n.line(seam, .0062, .0010), n.line(hem, .0210, .0010))
-            c = n('Mix', _data_type='RGBA', _blend_type='MULTIPLY', i0=n.math('MULTIPLY', valley, .75), i6=c, i7=(.12, .12, .12, 1)).outputs[2]
+            if s.get('felled'):      # pressed open and sewn from inside: nothing shows but the seam
+                thread, groove = 0.0, 0.0
+            c = n('Mix', _data_type='RGBA', _blend_type='MULTIPLY', i0=n.math('MULTIPLY', valley, .75), i6=c, i7=((.45,) * 3 if s.get('felled') else (.12,) * 3) + (1,)).outputs[2]
             ridge = n('MapRange', i0=seam, i1=.0012, i2=.0080, i3=1.0, i4=0.0).outputs[0]
             puff = n.math('SUBTRACT', n.math('MULTIPLY', ridge, 1.6), n.math('MULTIPLY', valley, 3.0))
             puff = n.math('SUBTRACT', puff, n.math('MULTIPLY', groove, 1.3))
@@ -230,14 +239,142 @@ def materials(s, me, tmp, height, tone):
             rise = n.math('MULTIPLY', rise, n.math('SUBTRACT', 1.0, n.math('MULTIPLY', back, .94)))
         if key == 'lining':
             rise = n.math('MULTIPLY', ht, .05)
+        if s.get('felled') and key != 'lining':
+            # contact shadow under a turned edge: what makes a lapel legible on pale cloth
+            ao = n('AmbientOcclusion', _samples=6, Distance=.011).outputs[1]
+            c = n('Mix', _data_type='RGBA', _blend_type='MULTIPLY', i0=1.0, i6=c, i7=n('MapRange', i0=ao, i1=.35, i2=.95, i3=.30, i4=1.0).outputs[0]).outputs[2]
         depth = dict(melton=.00050, mohair=.00042, merino=.0016, fleece=.00045, waxed=.00040, shell=.00030, twill=.00042)[s['weave']]
         L.new(n('Bump', Strength=1.0, Distance=depth, Height=rise).outputs[0], p.inputs['Normal'])
         L.new(c, p.inputs['Base Color'])
         p.inputs['Roughness'].default_value = .5 if key == 'lining' else s['rough']
         p.inputs['Sheen Weight'].default_value = 0 if key == 'lining' else s['sheen']
         p.inputs['Sheen Roughness'].default_value = .45
-        p.inputs['Specular IOR Level'].default_value = .30
+        p.inputs['Specular IOR Level'].default_value = .30 if key == 'lining' else s.get('spec', .30)
+        p.inputs['Diffuse Roughness'].default_value = 0 if key == 'lining' else s.get('matte', 0)
         me.materials.append(mat)
+
+
+def seamlines(d):
+    """The sewn and the open edges of every piece as smooth curves, sampled finely,
+    in texture space with the piece number as third coordinate."""
+    from scipy.interpolate import CubicSpline
+    n = int(d['shell_n'])
+    f, w, part, uv = d['f'][:int(d['shell_f'])], d['weld'], d['part'], d['uv'][:n]
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    seen = {}
+    for a, b in np.sort(w[e], 1).tolist():
+        seen[(a, b)] = seen.get((a, b), 0) + 1
+    have = set(map(tuple, e.tolist()))
+    out = {'seam': [], 'hem': []}
+    nxt = {a: b for a, b in e.tolist() if (b, a) not in have}
+    free = {a: seen[tuple(sorted((w[a], w[b])))] == 1 for a, b in nxt.items()}
+    todo = set(nxt)
+    while todo:
+        a = next(iter(todo)); loop = []
+        while a in todo:
+            todo.discard(a); loop.append(a); a = nxt[a]
+        q, op = uv[loop], np.array([free[i] for i in loop])
+        t = np.roll(q, -1, 0) - q; t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-12
+        turn = (t * np.roll(t, 1, 0)).sum(1) < .82
+        cut = np.flatnonzero(turn | (op != np.roll(op, 1)))
+        if not len(cut):
+            cut = np.array([0])
+        for i, c in enumerate(cut):
+            end = cut[(i + 1) % len(cut)]
+            k = np.arange(c, end + 1 if end > c else end + len(loop) + 1) % len(loop)
+            p = q[k]; s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+            u = np.linspace(0, s[-1], max(int(s[-1] / .0003), 2))
+            c2 = CubicSpline(s, p)(u) if len(p) > 2 else p[0] + (p[-1] - p[0]) * (u / s[-1])[:, None]
+            out['hem' if op[c] else 'seam'].append(np.c_[c2, np.full(len(c2), part[loop[c]] * 9.0)])
+    names = list(d['names'])
+    for name, at in zip(d['crease_name'] if 'crease_name' in d else [], d['crease_at'] if 'crease_at' in d else []):
+        i = names.index(name); m = part == i; q = d['flat'][m][:, :2]; o = (uv[m] - q)[0]
+        on = np.abs(q[:, 0] - at) < 1e-6
+        y = np.arange(q[on, 1].min(), q[on, 1].max(), .0003)
+        out['seam'].append(np.c_[np.full(len(y), at) + o[0], y + o[1], np.full(len(y), i * 9.0)])
+    return {k: np.concatenate(v) for k, v in out.items() if v}
+
+
+def redrawn(ob, d):
+    """The mesh as the camera sees it, its seams and rows of stitching measured
+    afresh from the true curve of each edge. Carried over from the drape they run
+    in chords, and rounding the mesh slides them about under the line."""
+    from scipy.spatial import cKDTree
+    ob.modifiers['s'].uv_smooth = 'PRESERVE_CORNERS'     # texture and shape round off together
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['uv'].data.foreach_get('uv', uv)
+    pan = np.empty(len(me.polygons), np.int32); me.attributes['piece'].data.foreach_get('value', pan)
+    size = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', size)
+    pan = np.repeat(pan, size); on = pan >= 0
+    at = np.c_[uv.reshape(-1, 2), pan * 9.0][on]
+    lines = seamlines(d)
+    if d['hem'].min() > .5:       # hems felled by hand carry no stitching
+        lines.pop('hem', None)
+    for key, line in lines.items():
+        v = np.ones(len(pan), np.float32); v[on] = np.minimum(cKDTree(line).query(at)[0], 1)
+        me.attributes[key].data.foreach_set('value', v)
+    # a macro and four full views share this, so the drape itself can go
+    me.name = 'g'
+    ob.modifiers.clear(); ob.data = me
+
+
+def sewn_edges(d, weld):
+    """Edges of the rounded mesh that lie on a seam: where two pieces join, and
+    down the middle of a piece that is cut in two but draped as one."""
+    n = int(d['shell_n'])
+    f, w, part = d['f'][:int(d['shell_f'])], d['weld'], d['part']
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    p = part[e[:, 0]]
+    k = np.sort(w[e], 1); key = k[:, 0].astype(np.int64) * (w.max() + 1) + k[:, 1]
+    _, inv, count = np.unique(key, return_inverse=True, return_counts=True)
+    lo = np.full(len(count), 1 << 30); hi = np.full(len(count), -1)
+    np.minimum.at(lo, inv.ravel(), p); np.maximum.at(hi, inv.ravel(), p)
+    sew = (lo != hi)[inv.ravel()] & (count[inv.ravel()] == 2)
+    for name, at in zip(d['crease_name'] if 'crease_name' in d else [], d['crease_at'] if 'crease_at' in d else []):
+        q = np.abs(d['flat'][e][:, :, 0] - at).max(1) < 1e-6
+        sew |= q & (p == list(d['names']).index(name))
+    return np.unique(np.sort(weld[e[sew]], 1), axis=0)
+
+
+def fuzz(ob, s, at, wide, tilt=.42):
+    """Loose hair standing on the cloth inside the frame of a macro. It is what
+    separates wool from rubber: every turned edge gets a soft outline."""
+    count, long_, thick = s['fuzz']
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg); m = ev.to_mesh()
+    v = np.empty(len(m.vertices) * 3, np.float32); m.vertices.foreach_get('co', v); v = v.reshape(-1, 3)
+    m.calc_loop_triangles()
+    t = np.empty(len(m.loop_triangles) * 3, np.int32); m.loop_triangles.foreach_get('vertices', t); t = t.reshape(-1, 3)
+    k = np.empty(len(m.loop_triangles), np.int32); m.loop_triangles.foreach_get('material_index', k)
+    ev.to_mesh_clear()
+    c = v[t].mean(1)
+    keep = (np.abs(c[:, 0] - at[0]) < wide * .60) & (np.abs(c[:, 2] - at[2]) < wide * .74) & (np.abs(c[:, 1] - at[1]) < .16) & (k < 4)
+    t = t[keep]; q = v[t]
+    n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); area = np.linalg.norm(n, axis=1)
+    r = np.random.default_rng(77)
+    i = r.choice(len(t), count, p=area / area.sum())
+    a, b = r.random((2, count)); flip = a + b > 1; a[flip], b[flip] = 1 - a[flip], 1 - b[flip]
+    p = q[i, 0] + (q[i, 1] - q[i, 0]) * a[:, None] + (q[i, 2] - q[i, 0]) * b[:, None]
+    n = n[i] / area[i][:, None]
+    if n[:, 1].mean() > 0:
+        n = -n
+    d = r.normal(0, 1, (count, 3)) + np.array([0, 0, -.5])
+    d -= n * (d * n).sum(1, keepdims=True); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+    bend = r.normal(0, .6, (count, 3))
+    ln = (long_ * np.exp(r.normal(0, .45, count)))[:, None]
+    lean = np.clip(r.normal(tilt, .22, count), .05, 1.0)[:, None]
+    pts = np.stack([p + ln * u * (d * (1 - .25 * u) + n * lean * (1 - .55 * u) + bend * u * u * .35) for u in np.linspace(0, 1, 5)], 1)
+    hc = bpy.data.hair_curves.new('fuzz'); hc.add_curves([5] * count)
+    hc.attributes['position'].data.foreach_set('vector', pts.astype(np.float32).ravel())
+    rad = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT')
+    rad.data.foreach_set('value', (thick * np.tile([1, .95, .8, .6, .25], count)).astype(np.float32))
+    mat = bpy.data.materials.new('fuzz'); mat.use_nodes = True
+    b = mat.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = tuple(np.clip((lin(s['outer']) * .5 + lin(s['outer']).mean() * .5) * 1.45 + .004, 0, 1)) + (1,)
+    b.inputs['Roughness'].default_value = .8; b.inputs['Specular IOR Level'].default_value = .2
+    hc.materials.append(mat)
+    o = bpy.data.objects.new('fuzz', hc); bpy.context.scene.collection.objects.link(o)
+    return o
 
 
 def aim(ob, eye, at):
@@ -272,10 +409,18 @@ def main():
     lay.data.foreach_set('uv', uv[li].astype(np.float32).ravel())
     for key in ('seam', 'hem'):
         at = me.attributes.new(key, 'FLOAT', 'CORNER'); at.data.foreach_set('value', d[key][li].astype(np.float32))
+    piece = np.where(np.arange(len(d['f'])) < int(d['shell_f']), d['pan'][d['f'][:, 0]], -1)[ok]
+    me.attributes.new('piece', 'INT', 'FACE').data.foreach_set('value', piece.astype(np.int32))
     materials(s, me, out, *cloth(s['weave']))
     me.polygons.foreach_set('material_index', kind[corner[:, 0]].tolist())
     sub = ob.modifiers.new('s', 'SUBSURF'); sub.levels = sub.render_levels = 2; sub.uv_smooth = 'NONE'; sub.boundary_smooth = 'PRESERVE_CORNERS'
     sub.use_limit_surface = False  # the limit surface costs 3.5 GB here and looks the same
+    # a seam is one line of thread: it rounds off along itself, not into its neighbours
+    sewn = set(map(tuple, sewn_edges(d, weld.ravel()).tolist()))
+    ends = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get('vertices', ends)
+    me.attributes.new('crease_edge', 'FLOAT', 'EDGE').data.foreach_set(
+        'value', np.array([.45 if (min(a, b), max(a, b)) in sewn else 0 for a, b in ends.reshape(-1, 2).tolist()], np.float32))
+    redrawn(ob, d)
 
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam
     rig = bpy.data.objects.new('rig', None); sc.collection.objects.link(rig)
@@ -308,6 +453,7 @@ def main():
             c.dof.use_dof = True; c.dof.focus_distance = dist; c.dof.aperture_fstop = 5.6
             rig.rotation_euler = (0, 0, 0); r.film_transparent = True
             sc.view_settings.exposure = .35 + LIFT.get(name, 0)
+            hairs = fuzz(ob, s, (px, -z, py), wide) if 'fuzz' in s else None
         else:
             c.type = 'PERSP'; c.sensor_fit = 'VERTICAL'; c.sensor_height = 24; c.dof.use_dof = False
             D = 5.2; c.lens = 24 * D / (H / PXM)
@@ -318,6 +464,8 @@ def main():
         r.filepath = tmp
         bpy.ops.render.render(write_still=True)
         im = Image.open(tmp)
+        if view == 'detail' and hairs:
+            bpy.data.objects.remove(hairs)
         if view == 'detail':
             fog = Image.new('RGBA', im.size, '#e6e8ec'); fog.alpha_composite(im.convert('RGBA'))
             fog.convert('RGB').save(f'{out}/{name}-detail.webp', quality=84, method=6)

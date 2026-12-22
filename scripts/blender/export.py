@@ -70,6 +70,13 @@ def smooth_normals(x, f, w, shell_f):
     m = w.max() + 1
     X = np.zeros((m, 3)); X[w] = x[:len(w)]
     n[:len(w)] = vertex_normals(X, w[f[:shell_f]])[w]
+    # where two pieces of a facing or the ends of a band meet, the light runs on
+    q = cKDTree(x[len(w):]).query_pairs(1e-6, output_type='ndarray') + len(w)
+    if len(q):
+        q = q[(n[q[:, 0]] * n[q[:, 1]]).sum(1) > 0.8]
+        one = n.copy()
+        np.add.at(n, q[:, 0], one[q[:, 1]]); np.add.at(n, q[:, 1], one[q[:, 0]])
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
     return n
 
 
@@ -100,6 +107,8 @@ def bind(d, name):
             rows.append(v); cols.append(cw[p.f[t][:, k] + co]); vals.append(b[:, k])
     cnt = np.bincount(cw, minlength=m)
     C = np.stack([np.bincount(cw, pos[:, k], m) / cnt for k in range(3)], 1)
+    # which panels each cage point belongs to, for garments that hold by panel
+    g.on = {p.name: np.bincount(cw, cpart == i, m) > 0 for i, p in enumerate(g.panels)}
     CF = cw[cf]
     CF = CF[(CF[:, 0] != CF[:, 1]) & (CF[:, 1] != CF[:, 2]) & (CF[:, 0] != CF[:, 2])]
     N = len(x)
@@ -133,6 +142,7 @@ def bind(d, name):
     if hasattr(g, 'buttons'):
         q = tailor.button(g, 1, -1, g.buttons)
         pairs = np.unique(cw[q], axis=0)
+        pairs = pairs[pairs[:, 0] != pairs[:, 1]]      # already one layer
     return g, C, CF, top, tw, pairs
 
 
@@ -156,6 +166,8 @@ def pack(path, name):
     # what holds a garment up: its neck and shoulders, or its waistband
     if hasattr(g, 'pin'):
         hold = np.clip((C[:, 1] - 1.035) / 0.03, 0, 1)
+    elif hasattr(g, 'hold'):
+        hold = g.hold(C)
     else:
         hold = np.clip((C[:, 1] - 1.455) / 0.05, 0, 1) * np.clip((0.150 - np.abs(C[:, 0])) / 0.05, 0, 1)
     parts = [('position', pos), ('normal', nrm), ('uv', uvq), ('bones', top.astype('<u2')), ('weights', wq.astype('u1')),

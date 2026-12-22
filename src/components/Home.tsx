@@ -164,6 +164,7 @@ function GaleFilm() {
   }, [])
   return (
     <video ref={ref} className="film-plane gale-film" muted loop playsInline preload="none" poster="/film/gale-poster.webp" aria-hidden="true" tabIndex={-1}>
+      <source src="/film/gale-small.mp4" type="video/mp4" media="(max-width: 900px)" />
       <source src="/film/gale.mp4" type="video/mp4" />
     </video>
   )
@@ -440,7 +441,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           Not an illustration of the experience: a frame out of it. */}
       <Cut span={1} label="Put it in a gale" className="flex flex-col justify-between bg-ink text-white">
         <GaleFilm />
-        <h2 className="film-display relative z-[1] px-5 pt-14 uppercase text-ink sm:px-8 lg:px-10" style={{ fontSize: 'clamp(2.8rem, 7.4vw, 8rem)' }}>
+        <h2 className="film-display relative z-[1] px-5 pt-14 uppercase text-ink sm:px-8 lg:px-10" style={{ fontSize: 'clamp(2.35rem, max(7.4vw, min(11.4vw, 2.7rem)), 8rem)' }}>
           Put it in a gale<br />before you buy it.
         </h2>
         <div className="relative z-[1] flex max-w-[34rem] flex-col items-start gap-5 bg-ink px-5 py-6 sm:ml-8 sm:px-6 lg:ml-10">

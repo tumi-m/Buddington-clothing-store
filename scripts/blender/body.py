@@ -92,6 +92,21 @@ def core_sdf(p):
     return d
 
 
+def padded_sdf(p, trunk=(0.174, 0.120)):
+    """The same torso dressed the way a stylist fills a coat: a pad on each
+    shoulder and wadding round the waist (`trunk`, half width and half depth). A
+    coat cut square hangs from a shelf; on a bare sloping shoulder it slides off
+    and the neck gapes."""
+    d = core_sdf(p)
+    w, z = trunk
+    d = smin(d, loft(p, [0.78, 0.95, 1.15, 1.33], [w, w, w, w * 0.97], [z, z, z, z * 0.95], [-0.008, -0.004, 0.0, -0.004]), 0.03)
+    q = p.copy()
+    q[..., 2] = (p[..., 2] + 0.016) * 0.80 - 0.016
+    for s in (1.0, -1.0):
+        d = smin(d, capsule(q, [s * 0.050, 1.4770, -0.016], [s * 0.190, 1.4640, -0.016], 0.043, 0.040), 0.028)
+    return d
+
+
 def body_sdf(p):
     d = core_sdf(p)
     for m in (lambda v: v, mirror):

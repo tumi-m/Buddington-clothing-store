@@ -1,4 +1,5 @@
 """Flat pattern pieces: drafted curves, meshed, placed round the body, sewn."""
+import zlib
 import numpy as np
 from scipy.spatial import Delaunay
 
@@ -53,7 +54,7 @@ class Panel:
     """`edges` is an ordered dict of name -> polyline; consecutive edges share
     endpoints and together close the outline counter-clockwise."""
 
-    def __init__(self, name, edges, place, h, counts=None, part=0, creases=()):
+    def __init__(self, name, edges, place, h, counts=None, part=0, creases=(), points=None):
         self.name, self.part = name, part
         loose = counts == 'edge'
         counts = {} if loose else (counts or {})
@@ -74,7 +75,7 @@ class Panel:
         g = np.concatenate([np.stack([np.arange(lo[0] + (h / 2 if j % 2 else 0), hi[0], h),
                                       np.full(len(np.arange(lo[0] + (h / 2 if j % 2 else 0), hi[0], h)), y)], 1)
                             for j, y in enumerate(ys)])
-        rng = np.random.default_rng(abs(hash(name)) % 2 ** 32)
+        rng = np.random.default_rng(zlib.crc32(name.encode()))
         g = g + rng.normal(0, h * 0.06, g.shape)
         g = g[inside(ring, g)]
         g = g[seg_dist(ring, g) > h * 0.62]
@@ -86,6 +87,12 @@ class Panel:
             if len(r):
                 d = np.min(np.linalg.norm(g[:, None] - r[None], axis=2), axis=1)
                 g = np.concatenate([g[d > h * 0.62], r])
+        # Points the mesh must have, wherever the grid would have put its own.
+        if points is not None and len(points):
+            r = np.asarray(points, float)
+            r = r[inside(ring, r) & (seg_dist(ring, r) > h * 0.20)]
+            d = np.min(np.linalg.norm(g[:, None] - r[None], axis=2), axis=1)
+            g = np.concatenate([g[d > h * 0.62], r])
         self.flat = np.concatenate([ring, g])
         tri = Delaunay(self.flat).simplices
         c = self.flat[tri].mean(1)
@@ -123,4 +130,10 @@ class Garment:
             ia, ib = a.idx[ea], b.idx[eb]
             assert len(ia) == len(ib), (a.name, ea, len(ia), b.name, eb, len(ib))
             sew += [(off[a.name] + i, off[b.name] + j) for i, j in zip(ia, ib[::-1] if flip else ib)]
+        # layers that move as one: matched by where they lie on their own panels
+        for a, qa, b, qb in getattr(self, 'joined', ()):
+            for p, q in zip(qa, qb):
+                i, j = np.argmin(np.linalg.norm(a.flat - p, axis=1)), np.argmin(np.linalg.norm(b.flat - q, axis=1))
+                assert np.linalg.norm(a.flat[i] - p) + np.linalg.norm(b.flat[j] - q) < 1e-4, (p, q)
+                sew.append((off[a.name] + i, off[b.name] + j))
         return x, flat, f, part, np.array(sew, np.int64)

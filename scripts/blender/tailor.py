@@ -1,6 +1,6 @@
 """Drafts for each piece. Metres; pattern v is height off the floor for bodies."""
 import numpy as np
-from body import SHOULDER, arm_capsules, core_sdf, smin
+from body import SHOULDER, arm_capsules, core_sdf, padded_sdf, smin
 from overlay import patch, strip
 from pattern import Panel, Garment, bez, line, length, mirror_x, resample
 
@@ -94,13 +94,13 @@ def nets(k, h, *names):
     return [int(round(length(k[c]) / h)) + 1 for c in names]
 
 
-def back_panel(g, k, hem_x, hem_y, n, h, lift=0.0):
+def back_panel(g, k, hem_x, hem_y, n, h, lift=0.0, points=None):
     n_sh, n_ab, n_sd, n_nb = n
     return g.add(Panel('back', dict(
         neckR=k['neck_b'][::-1], neckL=mirror_x(k['neck_b'])[::-1], shL=mirror_x(k['shoulder'])[::-1],
         armL=mirror_x(k['arm_b'])[::-1], sideL=mirror_x(k['side'])[::-1], hem=line((-hem_x, hem_y), (hem_x, hem_y)),
         sideR=k['side'][::-1], armR=k['arm_b'][::-1], shR=k['shoulder'][::-1]), on_torso(False, lift=lift), h,
-        dict(neckR=n_nb, neckL=n_nb, shL=n_sh, shR=n_sh, armL=n_ab, armR=n_ab, sideL=n_sd, sideR=n_sd)))
+        dict(neckR=n_nb, neckL=n_nb, shL=n_sh, shR=n_sh, armL=n_ab, armR=n_ab, sideL=n_sd, sideR=n_sd), points=points))
 
 
 def neck_stay(g, back, nsp_x=0.080, y=(1.524, 1.538), rz=0.062, zc=-0.016, shoulder=0.030):
@@ -126,7 +126,7 @@ def neck_stay(g, back, nsp_x=0.080, y=(1.524, 1.538), rz=0.062, zc=-0.016, shoul
     g.anchors = anchors
 
 
-def split_fronts(g, k, opening, hem_x, hem_y, over, n, h, back, sleeve_args):
+def split_fronts(g, k, opening, hem_x, hem_y, over, n, h, back, sleeve_args, drop=0.0, points=None):
     """Two overlapping fronts, each sewn to the back and to its sleeve."""
     n_sh, n_ab, n_af, n_sd = n
     foot = opening[-1]
@@ -134,9 +134,9 @@ def split_fronts(g, k, opening, hem_x, hem_y, over, n, h, back, sleeve_args):
     for s in (1, -1):
         base = on_torso(True, lift=0.022 if s > 0 else 0.006)
         p = g.add(Panel(f'front{s:+d}', dict(
-            shoulder=k['shoulder'][::-1], neck=opening, edge=line(foot, (-over, hem_y)),
-            hem=line((-over, hem_y), (hem_x, hem_y)), side=k['side'][::-1], arm=k['arm_f'][::-1]),
-            lambda q, s=s, base=base: base(q) * np.array([s, 1, 1]), h, dict(shoulder=n_sh, arm=n_af, side=n_sd)))
+            shoulder=k['shoulder'][::-1], neck=opening, edge=line(foot, (-over, hem_y - drop)),
+            hem=bez((-over, hem_y - drop), (hem_x * 0.25, hem_y - drop), (hem_x * 0.6, hem_y), (hem_x, hem_y)), side=k['side'][::-1], arm=k['arm_f'][::-1]),
+            lambda q, s=s, base=base: base(q) * np.array([s, 1, 1]), h, dict(shoulder=n_sh, arm=n_af, side=n_sd), points=points))
         fronts[s] = p
         S = 'R' if s > 0 else 'L'
         g.sew(p, 'shoulder', back, 'sh' + S, flip=s < 0)
@@ -203,18 +203,23 @@ def thick_sheet(P, t, closed=False):
     n = np.cross(du, dv)
     n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-12
     A, B = (P + n * t / 2).reshape(-1, 3), (P - n * t / 2).reshape(-1, 3)
-    f = grid_faces(nu, nv, closed)
-    k = nu * nv
     if closed:
+        # the last column lies on the first with the cloth running on past it, or one
+        # quad would carry the whole length of the pattern back to its start
+        A, B = (np.r_[q, q[:nv]] for q in (A, B))
+        k = (nu + 1) * nv
+        f = grid_faces(nu + 1, nv, False)
         w = []
         for i in range(nu):
-            j = (i + 1) % nu
+            j = i + 1
             for r, q, turn in ((i * nv, j * nv, 1), (i * nv + nv - 1, j * nv + nv - 1, 0)):
                 w += [(r, q + k, q), (r, r + k, q + k)] if turn else [(r, q, q + k), (r, q + k, r + k)]
-        L = np.arange(nu) * np.linalg.norm(np.diff(P[:, nv // 2], axis=0), axis=1).mean()
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.roll(P, -1, 0)[:, nv // 2] - P[:, nv // 2], axis=1))]
         M = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[0], axis=0), axis=1))]
         uv = np.stack(np.meshgrid(L, M, indexing='ij'), -1).reshape(-1, 2)
         return np.r_[A, B], np.r_[f, f[:, ::-1] + k, np.array(w)], np.r_[uv, uv]
+    f = grid_faces(nu, nv, closed)
+    k = nu * nv
     ring = [i * nv for i in range(nu)] + [(nu - 1) * nv + j for j in range(1, nv)] + \
            [i * nv + nv - 1 for i in range(nu - 2, -1, -1)] + [j for j in range(nv - 2, 0, -1)]
     w = []
@@ -329,96 +334,331 @@ def neck_band(carriers, put, front_in, back_in, height, t=0.004, lean=0.1, flare
         T = P[-1] + hz * roll
         for a in np.linspace(0, np.pi * 1.25, 9)[1:]:
             P.append(T - hz * roll * np.cos(a) + np.array([0, 1.0, 0]) * roll * np.sin(a))
-    v, f, uv = thick_sheet(np.array(P).transpose(1, 0, 2), t, whole)
+    P = np.array(P).transpose(1, 0, 2)
+    if whole:
+        P = np.roll(P, -int(np.argmin(B[:, 2])), 0)      # joined at the centre back
+    v, f, uv = thick_sheet(P, t, whole)
+    if whole:
+        wale = 0.2 / 30                                  # a round number of ribs meets itself
+        uv[:, 0] *= np.round(uv[:, 0].max() / wale) * wale / uv[:, 0].max()
     put(v, f, uv + 0.31, kind)
 
 
-def lapel_leaf(carrier, put, roll, outer, top, t=0.0036, r=0.0052, gap=0.0058, nv=16):
-    """A lapel: comes from inside the coat, rolls over the front edge and lies
-    on the chest. `roll`, `outer` run from the break point up; `top` runs from
-    the gorge to the tip, through the notch."""
-    nu = 54
-    R, O = resample(np.asarray(roll, float), nu), resample(np.asarray(outer, float), nu)
-    T = resample(np.asarray(top, float), nv)
-    u = np.linspace(0, 1, nu)
-    E, NE = carrier(R, np.zeros(nu))
-    for _ in range(12):
-        E[1:-1] = E[1:-1] * 0.5 + (E[:-2] + E[2:]) * 0.25
-        NE[1:-1] = NE[1:-1] * 0.5 + (NE[:-2] + NE[2:]) * 0.25
-    NE /= np.linalg.norm(NE, axis=1, keepdims=True)
-    tang = np.gradient(E, axis=0)
-    tang /= np.linalg.norm(tang, axis=1, keepdims=True)
-    away = np.cross(tang, NE)
-    mid, _ = carrier((R + O) / 2, np.zeros(nu))
-    away *= -np.sign(((mid - E) * away).sum(1, keepdims=True) + 1e-9)
-    P = np.zeros((nu, nv + 8, 3))
-    soft = np.clip(u / 0.10, 0.12, 1)[:, None]
-    for j, a in enumerate(np.linspace(0, np.pi, 8, endpoint=False)):
-        inner = -away * 0.012 * (j == 0)
-        P[:, j] = E + inner + away * r * soft * np.sin(a) * 0.9 + NE * (gap * soft * (1 - np.cos(a)) / 2 - 0.0035 * soft * (1 + np.cos(a)) / 2)
-    v = np.linspace(0, 1, nv)
-    blend = np.clip((u - 0.80) / 0.20, 0, 1)[:, None] ** 2
+# ── Tailoring: lapel and collar as one turned piece ──────────────────────────
+class Yoke:
+    """Front and back of one side joined along the shoulder seam, so a collar
+    can be drawn straight across it. Points are in front-panel space; whatever
+    lies past the shoulder line is found on the back."""
+
+    def __init__(self, carriers, pans, side, nsp, tip):
+        self.f, self.b, self.side = carriers[f'front{side:+d}'], carriers['back'], side
+        self.pf, self.pb = pans[f'front{side:+d}'], pans['back']
+        self.a, d = np.asarray(nsp, float), np.asarray(tip, float) - nsp
+        self.d = d / np.linalg.norm(d)
+        self.n = np.array([-self.d[1], self.d[0]])   # points off the front, over the shoulder
+
+    def fold(self, q):
+        """Front space to back space, or back again: the same turn either way."""
+        r = np.asarray(q, float) - self.a
+        return self.a + 2 * (r @ self.d)[:, None] * self.d - r
+
+    def __call__(self, q):
+        """Point on the cloth, its normal, the panel it is on and where."""
+        q = np.asarray(q, float)
+        over = (q - self.a) @ self.n > 0
+        qb = self.fold(q) * [self.side, 1]
+        zero = np.zeros(len(q))
+        p, n = self.f(q, zero)
+        pb, nb = self.b(qb, zero)
+        p[over], n[over] = pb[over], nb[over]
+        return p, n, np.where(over, self.pb, self.pf), np.where(over[:, None], qb, q)
+
+
+def ease_curve(c, k):
+    for _ in range(k):
+        c[1:-1] = c[1:-1] * 0.5 + (c[:-2] + c[2:]) * 0.25
+    return c
+
+
+def unit(v):
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
+
+
+def spline(pts, n, ends=None):
+    """A smooth curve through a few points, evenly spaced."""
+    from scipy.interpolate import CubicSpline
+    pts = np.asarray(pts, float)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1) ** 0.5)]
+    bc = 'natural' if ends is None else ((1, np.asarray(ends[0], float)), (1, np.asarray(ends[1], float)))
+    return resample(CubicSpline(s, pts, bc_type=bc)(np.linspace(0, s[-1], 200)), n)
+
+
+def cornered(a, b, c, n, k):
+    """a to b in k steps, then b to c in the rest."""
+    return np.r_[line(a, b, k + 1), line(b, c, n - k)[1:]]
+
+
+def relax(P, k):
+    """Even out a grid of points; its border only slides along itself."""
+    for _ in range(k):
+        Q = P.copy()
+        Q[1:-1, 1:-1] = P[1:-1, 1:-1] * 0.5 + (P[:-2, 1:-1] + P[2:, 1:-1] + P[1:-1, :-2] + P[1:-1, 2:]) * 0.125
+        for j in (0, -1):
+            Q[1:-1, j] = P[1:-1, j] * 0.5 + (P[:-2, j] + P[2:, j]) * 0.25
+        P = Q
+    return P
+
+
+def turned_leaf(yoke, seam, edge, front, stand, t, gap, roll, soft=None, inner=0.012, bloom=0.0, lean=0.14,
+                nv=14, cloth_gap=None, smooth=6):
+    """One turned leaf. `seam` is the line it is sewn on, `edge` the line its
+    free edge falls to, row by row; `front` is the outline of its first (or for
+    a lapel, last) row. `stand` is how far it climbs before it turns.
+    Returns the sheet's middle surface and, per point, panel and place."""
+    nu = len(seam)
+    E, NE, _, _ = yoke(seam)
+    mid, _, _, _ = yoke(seam * 0.75 + edge * 0.25)
+    E, NE = ease_curve(E.copy(), smooth), unit(ease_curve(NE.copy(), smooth * 2))
+    tang = unit(np.gradient(E, axis=0))
+    away = unit(np.cross(tang, NE))
+    away *= np.sign(((mid - E) * away).sum(1, keepdims=True) + 1e-9)
+    away = unit(ease_curve(away, smooth))
+    st = np.asarray(stand)[:, None]
+    k = np.clip(st / 0.012, 0, 1); k = k * k * (3 - 2 * k)
+    out = E - np.array([0, 0, -0.022]); out[:, 1] = 0
+    out = unit(out)
+    up = unit(np.array([0, 1.0, 0]) - out * lean)
+    b = unit(ease_curve(-away * (1 - k) + up * k, smooth))        # the way the fold points
+    m = NE * (1 - k) + out * k
+    m = unit(m - b * (m * b).sum(1, keepdims=True))               # out through the fold
+    s = np.ones((nu, 1)) if soft is None else np.asarray(soft)[:, None]
+    F = ease_curve(E + up * st, 10 if st.max() > 0.004 else 0)
+    r = roll * s
+    rows, w_ = [], np.linspace(0, 1, nv)
+    # inside: from the facing up the stand
+    under = -NE * 0.0034 * s
+    rows.append(E + away * inner * s + under - NE * 0.0010 * s)
+    rows.append(E + away * inner * 0.45 * s + under)
+    for q in (np.linspace(0, 1, 5) if st.max() > 0.004 else (0.0,)):
+        rows.append(E + under * (1 - q) - m * 0.0034 * s * q + (F - E) * q)
+    base = F - m * 0.0034 * s
+    for a in np.linspace(0, np.pi, 9)[1:-1]:
+        rows.append(base + m * (r + 0.0017 * s) * (1 - np.cos(a)) + b * r * 1.05 * np.sin(a))
+    start = base + m * 2 * (r + 0.0017 * s)
+    n_in = len(rows)
+    P = np.zeros((nu, n_in + nv, 3)); pan = np.zeros((nu, n_in + nv), int); at = np.zeros((nu, n_in + nv, 2))
+    for j, q in enumerate(rows):
+        P[:, j] = q
+    _, _, p0, a0 = yoke(seam)
+    pan[:, :n_in] = p0[:, None]; at[:, :n_in] = a0[:, None]
+    Q = seam[:, None] * (1 - w_[None, :, None]) + edge[:, None] * w_[None, :, None]
+    i0, fade = front[1], front[2]
+    line_ = seam[i0] * (1 - w_[:, None]) + edge[i0] * w_[:, None]
+    Q = Q + np.asarray(fade)[:, None, None] * (np.asarray(front[0], float) - line_)[None]
+    lie = t * 0.5 + 0.0008
+    C, M_, pp, aa = yoke(Q.reshape(-1, 2))
+    C, M_ = relax(C.reshape(nu, nv, 3), 4), unit(relax(M_.reshape(nu, nv, 3), 10))
+    pan[:, n_in:], at[:, n_in:] = pp.reshape(nu, nv), aa.reshape(nu, nv, 2)
     for j in range(nv):
-        q = R * (1 - v[j]) + O * v[j]
-        line_ = R[-1] * (1 - v[j]) + O[-1] * v[j]
-        q = q + blend * (T[j] - line_)
-        belly = 0.0035 * np.sin(np.pi * min(v[j] * 1.15, 1)) * soft[:, 0]
-        P[:, j + 8], _ = carrier(q, 0.0038 * soft[:, 0] + (gap - 0.0038) * soft[:, 0] * np.exp(-v[j] * 5) + belly)
-    # the row just past the turn is averaged so the roll meets the leaf softly
-    P[:, 8] = (P[:, 7] + P[:, 9]) / 2
-    w, f, uv = thick_sheet(P, t)
-    put(w, f, uv + 0.19, 2)
+        v = w_[j]
+        c, n = C[:, j], M_[:, j]
+        if j == 0:
+            n0 = NE
+            D = start - (E + n0 * lie)
+        g = lie + (gap * np.sin(np.pi * min(v * 1.05, 1)) + bloom * np.sin(np.pi * v) ** 2) * s[:, 0]
+        # without a stand the leaf leaves the fold along the cloth; with one it falls
+        w = (1 - v) ** (1.0 + 1.2 * (1 - k[:, 0]))
+        P[:, n_in + j] = c + n * g[:, None] + D * w[:, None]
+    P[:, n_in] = (P[:, n_in - 1] + P[:, n_in + 1]) * 0.35 + P[:, n_in] * 0.3
+    return P, pan, at
+
+
+def revers(c, put, pans, nsp, tip, roll_line, neck_b, gorge_at, notch, peak, point, belly, fall, stand,
+           t=0.0040, gap=0.0040, bloom=0.0045, roll=0.0040, hidden=1.0, nu=46, nc=24, nv=14):
+    """Lapels and collar. `roll_line` runs from the break to the gorge and on to
+    the shoulder; `fall` is the collar edge from its point round to centre back."""
+    halves = []
+    jn = int(round((nv - 1) * 0.58))
+    for s in (1, -1):
+        y = Yoke(c, pans, s, nsp, tip)
+        # lapel: from the break up to the gorge
+        R = resample(roll_line[:gorge_at + 1], nu)
+        O = resample(belly, nu)
+        u = np.linspace(0, 1, nu)
+        soft = np.clip(u / 0.16, 0.10, 1); soft = soft * (2 - soft)
+        flat_ = np.ones(nu)
+        if s < 0:                                  # the lower lapel lies flat where the other front crosses it
+            flat_ = np.interp(u, [0, 0.30, 0.48], [hidden, hidden, 1.0])
+        top = cornered(R[-1], notch, peak, nv, jn)
+        P, pan, at = turned_leaf(y, R, O, (top, -1, np.clip((u - 0.74) / 0.26, 0, 1) ** 2), np.zeros(nu), t, gap, roll,
+                                 soft * flat_, bloom=bloom, nv=nv)
+        v, f, uv = thick_sheet(P, t)
+        put(v, f, uv + 0.19, 2, np.r_[pan.ravel(), pan.ravel()], np.r_[at.reshape(-1, 2), at.reshape(-1, 2)])
+        # collar: on from the gorge, past the shoulder, to centre back
+        N = resample(np.r_[roll_line[gorge_at:], y.fold(neck_b)[1:]], nc)
+        cb = y.fold(np.array([[0, 1.0]]) + nsp) - nsp
+        X = resample(np.asarray(fall(y), float), nc)
+        ln = np.r_[0, np.cumsum(np.linalg.norm(np.diff(N, axis=0), axis=1))]
+        # flat at the gorge, climbing round the side of the neck, level at the back
+        ls = length(roll_line[gorge_at:])
+        up_ = lambda q: q * q * (3 - 2 * q)
+        st = stand[0] * up_(np.clip(ln / ls, 0, 1)) + (stand[1] - stand[0]) * np.sin(np.clip((ln - ls) / (ln[-1] - ls), 0, 1) * np.pi / 2) ** 1.5
+        top = cornered(N[0], notch, point, nv, jn)
+        P, pan, at = turned_leaf(y, N, X, (top, 0, np.clip(1 - np.arange(nc) / (nc * 0.42), 0, 1) ** 2), st, t, gap * 0.8, roll,
+                                 bloom=0.0015, nv=nv)
+        halves.append((P, pan, at))
+    (P, pan, at), (P2, pan2, at2) = halves
+    # fewer rows turn inside on a lapel than on a stand, but both halves agree
+    P = np.r_[P[:-1], (P[-1:] + P2[-1:] * 1) / 2, P2[:-1][::-1]]
+    pan, at = np.r_[pan, pan2[:-1][::-1]], np.r_[at, at2[:-1][::-1]]
+    m = nc - 1
+    for _ in range(3):
+        P[m - 4:m + 5] = P[m - 4:m + 5] * 0.5 + (P[m - 5:m + 4] + P[m - 3:m + 6]) * 0.25
+    v, f, uv = thick_sheet(P, t)
+    put(v, f, uv + 0.11, 2, np.r_[pan.ravel(), pan.ravel()], np.r_[at.reshape(-1, 2), at.reshape(-1, 2)])
 
 
 # ── The pieces ───────────────────────────────────────────────────────────────
 def tailored(h, fabric, hem_y, hem_x, chest, close_y, over, waist, lapel, buttons, btn_r, pockets,
-             tip=(0.226, 1.494), nsp=(0.080, 1.538), arm_depth=0.232, slv=None):
-    """Coat and blazer: fronts cut to the roll line, lapels and collar pressed on."""
+             tip=(0.238, 1.512), nsp=(0.094, 1.540), arm_depth=0.236, neck_x=0.083, slv=None, stand=(0.021, 0.036), hem_drop=0.014, thick=0.0044, firm=2.6, trunk=(0.174, 0.120), arms=-4.5, arm_hold=2, chest_hold=1):
+    """Coat and blazer: fronts cut to the roll line, lapels and collar pressed on.
+    Both hang from a padded shoulder, which is what lets the neck sit close."""
     g = Garment()
     g.fabric = fabric
+    g.body = lambda p: padded_sdf(p, trunk)
+    g.press, g.uneven = 14, 0.45
+    g.felled, g.thick, g.label_y = True, thick, 1.487
+    g.facings = [(f'front{s:+d}', e, 3.2) for s in (1, -1) for e in ('edge', 'neck')]
+    nsp, tip = np.array(nsp), np.array(tip)
     under = (chest, tip[1] - arm_depth)
-    k = bodice(nsp, tip, under, (hem_x, hem_y), 1.522)
+    k = bodice(nsp, tip, under, (hem_x, hem_y), nsp[1] - 0.021)
     if waist:
         k['side'] = bez(under, (waist, under[1] - 0.12), (waist, under[1] - 0.24), (hem_x, hem_y))
-    n_sh, n_ab, n_af, n_sd, n_nb = nets(k, h, 'shoulder', 'arm_b', 'arm_f', 'side', 'neck_b')
-    back = back_panel(g, k, hem_x, hem_y, (n_sh, n_ab, n_sd, n_nb), h)
+    n = nets(k, h, 'shoulder', 'arm_b', 'arm_f', 'side', 'neck_b')
+    n_sh, n_ab, n_af, n_sd, n_nb = n
+    # a seam down the centre of the back, as every tailored back has
+    y0, y1 = hem_y, nsp[1] - 0.021
+    spine = [(0.0, y) for y in np.linspace(y0, y1, int(round((y1 - y0) / h)) + 1)[1:-1]] if h < 0.03 else None
+    g.creased = {'back': 0.0}
+    back = back_panel(g, k, hem_x, hem_y, (n_sh, n_ab, n_sd, n_nb), h, points=spine)
     brk = np.array([-over, close_y])
-    gorge = np.array([nsp[0] - 0.012, nsp[1] - 0.052])
-    opening = np.r_[bez(nsp, nsp + np.array([-0.004, -0.02]), gorge + [0.004, 0.018], gorge, 12), line(gorge, brk, 12)[1:]]
-    split_fronts(g, k, opening, hem_x, hem_y, over, (n_sh, n_ab, n_af, n_sd), h, back, slv)
+    gorge = np.array(lapel['gorge'])
+    # one line: up the lapel's roll, over the gorge, round to the shoulder point
+    d = unit(gorge - brk)
+    ga = 40
+    rl = np.r_[bez(brk, brk + [0.000, 0.045], gorge - d * 0.16, gorge, ga + 1), bez(gorge, gorge + d * 0.020, nsp + [-0.008, -0.022], nsp, 14)[1:]]
+    low = min(y for _, y in buttons) - 0.03
+    cols = None
+    if h > 0.03:
+        # In the browser's cage the wrap is one double layer from the break to the
+        # last button, so wind can never push the lower front through the upper.
+        ys = resample(line(brk, (-over, hem_y - hem_drop)), max(3, int(round((close_y - hem_y + hem_drop) / h)) + 1))[1:-1, 1]
+        # above the break the wrap narrows to where the two roll lines cross
+        cross = np.interp(0, rl[:, 0], rl[:, 1]) - 0.040
+        half = min(0.018, np.interp((cross + close_y) / 2, rl[:, 1], -rl[:, 0]) - h * 0.24)
+        horn = [(0.0, cross)] + [(x, (cross + close_y) / 2) for x in ((-half, half) if half > 0.012 else (0.0,))]
+        cols = np.array(horn + [(x, y) for y in (close_y, *ys) for x in (0.0, over)])
+    split_fronts(g, k, rl[::-1], hem_x, hem_y, over, (n_sh, n_ab, n_af, n_sd), h, back, slv, hem_drop, cols)
+    if h > 0.03:
+        q = np.array(horn + [(x, y) for y in (close_y, *ys) if y > low for x in (-over, 0.0, over)])
+        g.joined = [(g.fronts[1], q, g.fronts[-1], q * [-1, 1])]
     g.buttons = buttons
+    collar_stay(g, back, nsp, tip, neck_x)
     fr = [g.panels.index(q) for q in g.fronts.values()]
-    d_ = (gorge - brk) / np.linalg.norm(gorge - brk)
-    n_ = np.array([d_[1], -d_[0]])
+    g.baste = [(x, y) for y in np.arange(hem_y + 0.008, close_y, 0.034) for x in (-over + 0.004, 0.0, over - 0.004)]
+    g.iters, g.gravity, g.arms = 40, 4.0, arms
+
+    def hold(C):
+        """The shoulders carry the piece. A sleeve keeps to its arm and the chest
+        to its canvas by a few parts in a hundred: enough to flutter, never enough
+        for a gale to push a sleeve through the body."""
+        s = np.exp(-np.maximum(1.495 - C[:, 1], 0) / 0.028) * np.clip((0.262 - np.abs(C[:, 0])) / 0.05, 0, 1)
+        arm = g.on['sleeve+1'] | g.on['sleeve-1']
+        chest = (g.on['front+1'] | g.on['front-1']) * np.clip((C[:, 1] - close_y + 0.10) / 0.15, 0, 1)
+        return np.maximum(s, np.maximum(arm * arm_hold, chest * chest_hold) / 255)
+    g.hold = hold
+
+    def laps():
+        a, b = g.fronts[1], g.fronts[-1]
+        o, u = [], []
+        for i, (x, y) in enumerate(a.flat):
+            if x > over + 0.004:
+                continue
+            j = np.argmin(np.linalg.norm(b.flat - [-x, y], axis=1))
+            if np.linalg.norm(b.flat[j] - [-x, y]) < h * 1.1:
+                o.append((g.off[a.name] + i, g.off[b.name] + j)); u.append(y)
+        # the lower lapel lies between the fronts just above the break
+        return np.array(o, np.int64), np.interp(u, [close_y - 0.02, close_y + 0.05], [0.0080, 0.0150])
+    g.laps = laps
 
     def rest(flat, part, e):
         # the roll line is taped a little short, which is what keeps a V closed
         c = flat[e][:, :, :2].mean(1)
-        near = np.isin(part[e[:, 0]], fr) & (np.abs((c - brk) @ n_) < 0.022) & (c[:, 1] > close_y - 0.02)
-        return np.where(near, 0.955, 1.0)
+        from scipy.spatial import cKDTree
+        near = np.isin(part[e[:, 0]], fr) & (cKDTree(rl).query(c)[0] < 0.016)
+        return np.where(near, 0.975, 1.0)
     g.rest = rest
-    peak, notch = np.array(lapel['tip']), np.array(lapel['notch'])
-    ctip = np.array(lapel['collar'])
+
+    def stiff(flat, part):
+        s = np.full(len(flat), firm)
+        f = np.isin(part, fr)
+        s[f & (flat[:, 1] > close_y - 0.10)] = max(firm, 3.0)       # canvas through the chest
+        s[f & (flat[:, 0] < 0.075)] = max(firm, 3.6)                # and down the front edge
+        s[(part == 0) & (flat[:, 1] > 1.40)] = max(firm, 2.4)
+        return s
+    g.stiff = stiff
+    notch, peak, point = (np.array(lapel[q]) for q in ('notch', 'peak', 'point'))
+
+    def fall(y):
+        b = lambda *q: y.fold(np.array([q]))[0]
+        w = lapel['fall']
+        cb = b(0, nsp[1] - 0.021 - w)
+        return spline([point, nsp + y.d * lapel['side'] - y.n * 0.022, nsp + y.d * (lapel['side'] - 0.006) + y.n * 0.012,
+                       b(0.050, nsp[1] - 0.020 - w), cb], 60)
 
     def dress(c, X, N, w, put, h):
-        d = (gorge - brk) / np.linalg.norm(gorge - brk)
-        n = np.array([d[1], -d[0]])
-        for s in (1, -1):
-            belly = bez(brk + [0.010, 0.004], brk + [0.056, 0.085], peak - [0.004, 0.10], peak, 40)
-            lapel_leaf(c[f'front{s:+d}'], put, line(brk, gorge, 40), belly,
-                       np.r_[line(gorge, notch, 12), line(notch, peak, 8)[1:]])
-        sp = np.array(nsp) + (np.array(tip) - nsp) * 0.26
-        neck_leaf(c, put, np.r_[opening[:12][::-1]], bez(ctip, ctip + [0.012, 0.03], sp - [0.004, 0.02], sp, 12),
-                  k['neck_b'][::-1], bez(sp * [1, 1], sp - [0.03, 0.012], (0.045, 1.496), (0, 1.494), 14),
-                  [0.0, 0.016, 0.028, 0.031])
+        pans = {p.name: i for i, p in enumerate(g.panels)}
+        belly = spline([brk + [0.0015, 0.0], *lapel['belly'], peak], 60)
+        revers(c, put, pans, nsp, tip, rl, k['neck_b'][::-1], ga, notch, peak, point, belly, fall, stand)
         for (bx, by) in buttons:
-            p, m = c['front+1'](np.array([[bx, by]]), [0.0036])
+            p, m = c['front+1'](np.array([[bx, by]]), [0.0026])
             put(*disc(p[0], m[0], btn_r, 0.0045), 6, 'front+1', np.array([[bx, by]]))
         for pk in pockets:
             for s in pk.get('sides', (1, -1)):
                 lay(c, put, f'front{s:+d}', pk['q'], h * 0.7, 1, lift=pk.get('lift', 0.0036), dome=pk.get('dome', 0.0))
     g.dress = dress
     return g
+
+
+def collar_stay(g, back, nsp, tip, neck_x, y=(1.533, 1.538), z=(-0.080, -0.034)):
+    """Hang the back neck, to its cut length, on the line of a neck, and baste
+    the shoulder seam to its pad."""
+    curve = bez((0, 0), (0.030, 0), (0.062, 0.010), (neck_x, z[1] - z[0]), 60)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))]; s /= s[-1]
+
+    def anchors():
+        o = g.off['back']
+        idx, pos = [], []
+        for nm, sg in (('neckR', 1), ('neckL', -1)):
+            q = back.flat[back.idx[nm]]
+            a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; a /= a[-1]
+            if abs(q[0, 0]) > abs(q[-1, 0]):
+                a = 1 - a
+            for i, u in zip(back.idx[nm], a):
+                idx.append(o + i)
+                pos.append([sg * np.interp(u, s, curve[:, 0]), y[0] + (y[1] - y[0]) * u ** 2, z[0] + np.interp(u, s, curve[:, 1])])
+        k = [0.6] * len(idx)
+        top = np.linspace(1.44, 1.60, 200)
+        for nm, sg in (('shR', 1), ('shL', -1)):
+            q = back.flat[back.idx[nm]]
+            for i, r in zip(back.idx[nm], np.linalg.norm(q - nsp * [sg, 1], axis=1)):
+                xx = neck_x + r * 0.985
+                zz = z[1] + (-0.022 - z[1]) * r / np.linalg.norm(tip - nsp)
+                d = padded_sdf(np.stack([np.full(200, xx), top, np.full(200, zz)], 1))
+                yy = np.interp(0.0085, d, top) if d.min() < 0.0085 else tip[1]
+                idx.append(o + i); pos.append([sg * xx, min(yy, y[1]), zz]); k.append(0.30)
+        return np.array(idx, np.int64), np.array(pos), np.repeat(np.array(k)[:, None], 3, 1)
+    g.anchors = anchors
 
 
 def rounded(x0, y0, x1, y1, r, slant=0.0, top_r=0.002):
@@ -431,21 +671,23 @@ def rounded(x0, y0, x1, y1, r, slant=0.0, top_r=0.002):
 
 
 def coat(h=0.013):
-    return tailored(h, 'melton', 0.470, 0.325, 0.286, 1.150, 0.040, 0.280,
-                    dict(tip=(0.138, 1.408), notch=(0.103, 1.428), collar=(0.124, 1.458)),
-                    [(0.0, 1.128), (0.0, 1.010), (0.0, 0.892)], 0.0135,
-                    [dict(q=rounded(0.088, 0.800, 0.238, 0.862, 0.008, 0.10)),
-                     dict(q=rounded(0.092, 1.288, 0.196, 1.312, 0.002, -0.10), sides=(1,), lift=0.003)],
-                    slv=dict(L=0.690, cuff=0.310, r=(0.073, 0.060), cap=0.152, ease=1.045))
+    return tailored(h, 'melton', 0.545, 0.316, 0.290, 1.150, 0.045, 0.282,
+                    dict(gorge=(0.073, 1.470), notch=(0.116, 1.440), peak=(0.150, 1.4163), point=(0.138, 1.468),
+                         belly=[(0.040, 1.230), (0.106, 1.326)], side=0.040, fall=0.018),
+                    [(0.0, 1.126), (0.0, 1.006), (0.0, 0.886)], 0.0140,
+                    [dict(q=rounded(0.088, 0.792, 0.238, 0.856, 0.008, 0.10)),
+                     dict(q=rounded(0.094, 1.284, 0.181, 1.306, 0.002, -0.10), sides=(1,), lift=0.003)],
+                    slv=dict(L=0.665, cuff=0.310, r=(0.073, 0.060), cap=0.158, ease=1.05))
 
 
 def blazer(h=0.013):
-    return tailored(h, 'mohair', 0.752, 0.272, 0.268, 1.085, 0.022, 0.246,
-                    dict(tip=(0.122, 1.392), notch=(0.090, 1.413), collar=(0.108, 1.440)),
-                    [(0.0, 1.070)], 0.0105,
-                    [dict(q=rounded(0.078, 0.792, 0.216, 0.948, 0.022, 0.03), lift=0.0032, dome=0.0022),
-                     dict(q=rounded(0.092, 1.205, 0.184, 1.312, 0.016, -0.03), sides=(1,), lift=0.003, dome=0.0016)],
-                    arm_depth=0.222, slv=dict(L=0.660, cuff=0.272, r=(0.068, 0.053), cap=0.150, ease=1.04))
+    return tailored(h, 'mohair', 0.785, 0.281, 0.274, 1.105, 0.030, 0.262,
+                    dict(gorge=(0.074, 1.474), notch=(0.111, 1.449), peak=(0.140, 1.4294), point=(0.130, 1.474),
+                         belly=[(0.034, 1.196), (0.094, 1.325)], side=0.036, fall=0.014),
+                    [(0.0, 1.084)], 0.0105,
+                    [dict(q=rounded(0.078, 0.822, 0.216, 0.978, 0.022, 0.03), lift=0.0032, dome=0.0022),
+                     dict(q=rounded(0.090, 1.212, 0.176, 1.312, 0.016, -0.05), sides=(1,), lift=0.003, dome=0.0016)],
+                    arm_depth=0.226, slv=dict(L=0.640, cuff=0.272, r=(0.068, 0.053), cap=0.154, ease=1.045), stand=(0.020, 0.033), thick=0.0034, firm=2.2, trunk=(0.158, 0.110), arms=-3.5, arm_hold=6, chest_hold=3)
 
 
 def overshirt(h=0.013):
@@ -498,6 +740,7 @@ def jacket(h=0.013):
                  dict(L=0.630, cuff=0.250, r=(0.080, 0.052), cap=0.116, ease=1.0))
     g.buttons = [(0.0, y) for y in np.r_[np.arange(0.80, 1.44, 0.036), 1.449]]
     g.grip = 0.006
+    g.facing_cut = (0.50, 0.76)     # in the printed version stripes, not a blank, turn up at the hem
     top = g.panels
 
     def rest(flat, part, e):

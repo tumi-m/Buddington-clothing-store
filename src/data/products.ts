@@ -88,7 +88,7 @@ export const PRODUCTS: Product[] = [
     description: 'Weighted wool melton, blind-stitched hem. A coat that carries its own quiet mass.',
     renders: rendersFor('obsidian-coat'),
     ground: 'fog',
-    zoom: 1.00,
+    zoom: 1.19,
     spec: [
       { label: 'Cloth', value: 'Virgin wool melton' },
       { label: 'Lining', value: 'Cupro' },
@@ -145,7 +145,7 @@ export const PRODUCTS: Product[] = [
     description: 'Unstructured one-button silhouette in pressed mohair blend.',
     renders: rendersFor('ashford-blazer'),
     ground: 'ink',
-    zoom: 1.41,
+    zoom: 1.59,
     spec: [
       { label: 'Cloth', value: 'Pressed mohair blend' },
       { label: 'Cut', value: 'Unstructured, one button' },

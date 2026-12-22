@@ -26,8 +26,11 @@ def orient(x, f, part, npan):
     return f
 
 
-def turned_edges(x, n, f, w, thick=0.0034, depth=0.026):
-    """Give every open edge thickness and a facing you can see inside."""
+def turned_edges(x, n, f, w, thick=0.0034, depth=0.026, deep=None, own=None):
+    """Give every open edge thickness and a facing you can see inside. `deep`
+    says, for each welded point, how much wider the facing is that starts there,
+    and `own` which points it may cover. The facing keeps to the piece it is cut
+    from: at a seam it is two pieces of cloth, each with its own grain."""
     wf = w[f]
     m = w.max() + 1
     X = np.zeros((m, 3)); X[w] = x
@@ -35,7 +38,11 @@ def turned_edges(x, n, f, w, thick=0.0034, depth=0.026):
     loops = boundary_loops(wf)
     edge = np.concatenate([np.array(l) for l in loops])
     from scipy.spatial import cKDTree
-    d, _ = cKDTree(X[edge]).query(X)
+    if deep is None:
+        d, _ = cKDTree(X[edge]).query(X)
+    else:
+        d = np.min([cKDTree(X[q]).query(X)[0] / k for k in np.unique(deep[edge]) for q in [edge[deep[edge] == k]]], axis=0)
+        d = np.where(own, d, cKDTree(X[edge]).query(X)[0])
     V, F, src, mp = [], [], [], {}
 
     def vert(key, make):
@@ -47,14 +54,14 @@ def turned_edges(x, n, f, w, thick=0.0034, depth=0.026):
         return mp[key]
 
     def corner(i):
-        return vert(i, lambda: (X[i], N[i], (i, i, 0.0)))
+        return vert(i, lambda: (X[w[i]], N[w[i]], (i, i, 0.0)))
 
     def cut(i, j):
         a, b = (i, j) if i < j else (j, i)
-        t = (depth - d[a]) / (d[b] - d[a])
-        return vert((a, b), lambda: (X[a] * (1 - t) + X[b] * t, N[a] * (1 - t) + N[b] * t, (a, b, t)))
-    for t3 in wf:
-        s = d[t3] < depth
+        t = (depth - d[w[a]]) / (d[w[b]] - d[w[a]])
+        return vert((a, b), lambda: (X[w[a]] * (1 - t) + X[w[b]] * t, N[w[a]] * (1 - t) + N[w[b]] * t, (a, b, t)))
+    for t3 in f:
+        s = d[w[t3]] < depth
         if s.all():
             F.append([corner(i) for i in t3[::-1]])
         elif s.any():
@@ -71,10 +78,10 @@ def turned_edges(x, n, f, w, thick=0.0034, depth=0.026):
     V, F = np.array(V), np.array(F)
     # rim: join outer edge to the facing
     e = {}
-    for t in wf:
+    for t in f:
         for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
-            e[(a, b)] = 1
-    rim = [(a, b) for (a, b) in e if (b, a) not in e]
+            e[(w[a], w[b])] = (a, b)
+    rim = [v for (a, b), v in e.items() if (b, a) not in e]
     return V, F, src, rim
 
 
@@ -104,14 +111,48 @@ def edge_distance(g, flat, f, part, w):
     return seam, hem
 
 
+def true_seams(g, X, flat, f, part, w, steps=60):
+    """Settling slides cloth a millimetre or two along itself, which nobody sees
+    until a seam runs through it. Draw each seam straight again, in the cloth."""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    k, inv, count = np.unique(np.sort(w[e], 1), axis=0, return_inverse=True, return_counts=True)
+    lo, hi = np.full(len(k), 1 << 30), np.full(len(k), -1)
+    np.minimum.at(lo, inv.ravel(), part[e[:, 0]]); np.maximum.at(hi, inv.ravel(), part[e[:, 0]])
+    on = (lo != hi) & (count == 2)
+    for nm, at in getattr(g, 'creased', {}).items():
+        i = next(i for i, p in enumerate(g.panels) if p.name == nm)
+        q = (np.abs(flat[e][:, :, 0] - at).max(1) < 1e-6) & (part[e[:, 0]] == i)
+        on[inv.ravel()[q]] = True
+    s = k[on]
+    near = {}
+    for a, b in s.tolist():
+        near.setdefault(a, []).append(b); near.setdefault(b, []).append(a)
+    i = np.array([a for a, b in near.items() if len(b) == 2])
+    j = np.array([near[a] for a in i])
+    N = vertex_normals(X, w[f])[i]
+    X = X.copy(); Y = X.copy()
+    for t in range(steps):
+        d = Y[j].mean(1) - Y[i]
+        Y[i] += (0.5 if t % 2 == 0 else -0.52) * (d - N * (d * N).sum(1, keepdims=True))
+    return Y
+
+
 def finish(g, x, flat, f, part, w, h):
     f = orient(x, f, part, len(g.panels))
     m = w.max() + 1
     X = np.zeros((m, 3)); X[w] = x
+    if getattr(g, 'creased', None):
+        X = true_seams(g, X, flat, f, part, w)
+        x = X[w]
     N = vertex_normals(X, w[f])
     n = N[w]
     verts, faces, kinds, uvs = [x], [f], [], []
     seam, hem = edge_distance(g, flat, f, part, w)
+    for nm, at in getattr(g, 'creased', {}).items():
+        q = part == next(i for i, p in enumerate(g.panels) if p.name == nm)
+        seam[q] = np.minimum(seam[q], np.abs(flat[q, 0] - at))
+    if getattr(g, 'felled', False):
+        hem[:] = 1.0        # hems felled by hand: no row of machine stitching to draw
     # how each vertex follows the shell: a panel and a place on it, or a source vertex
     pans, places, srcs = [part], [flat[:, :2]], [np.full(len(x), -1)]
     first = np.zeros(m, int); first[w] = np.arange(len(x))
@@ -131,24 +172,32 @@ def finish(g, x, flat, f, part, w, h):
 
     def put(v, fc, uv, kind, panel=None, q=None, src=None):
         nonlocal total
-        pans.append(np.full(len(v), index[panel] if panel else -1))
-        places.append(np.broadcast_to(q, (len(v), 2)) if panel else np.zeros((len(v), 2)))
+        pans.append(np.asarray(panel) if isinstance(panel, np.ndarray) else np.full(len(v), index[panel] if panel else -1))
+        places.append(np.zeros((len(v), 2)) if q is None else np.broadcast_to(q, (len(v), 2)))
         srcs.append(np.full(len(v), -1) if src is None else np.asarray(src))
         verts.append(v); faces.append(fc + total)
         kinds.append(np.full(len(v), kind)); uvs.append(uv)
         total += len(v)
 
-    V, F, src, rim = turned_edges(x, n, f, w)
-    uv_w = np.zeros((m, 2)); uv_w[w] = flat[:, :2]
+    thick, deep, own = getattr(g, 'thick', 0.0034), None, None
+    if hasattr(g, 'facings'):
+        # the front edge of a tailored piece is faced with its own cloth, a hand deep
+        deep, own = np.ones(m), np.zeros(m, bool)
+        for nm, e_, k_ in g.facings:
+            own[w[part == index[nm]]] = True
+            deep[w[np.array(next(p for p in g.panels if p.name == nm).idx[e_]) + g.off[nm]]] = k_
+    V, F, src, rim = turned_edges(x, n, f, w, thick, deep=deep, own=own)
+    q2 = flat[:, :2] + getattr(g, 'facing_cut', (0.0, 0.0))     # where on the cloth the facings are cut
     src = np.array(src)
     a, b, tt = src[:, 0].astype(int), src[:, 1].astype(int), src[:, 2:3]
-    put(V, F, uv_w[a] * (1 - tt) + uv_w[b] * tt, TRIM, src=first[np.where(tt[:, 0] < 0.5, a, b)])
+    put(V, F, q2[a] * (1 - tt) + q2[b] * tt, TRIM, src=first[w[np.where(tt[:, 0] < 0.5, a, b)]])
     ring_v, ring_f, ring_uv, ring_s = [], [], [], []
     k = 0
     for a, b in rim:
-        ring_v += [X[a], X[b], X[b] - N[b] * 0.0034, X[a] - N[a] * 0.0034]
-        ring_uv += [uv_w[a], uv_w[b], uv_w[b], uv_w[a]]
-        ring_s += [first[a], first[b], first[b], first[a]]
+        i, j = w[a], w[b]
+        ring_v += [X[i], X[j], X[j] - N[j] * thick, X[i] - N[i] * thick]
+        ring_uv += [q2[a], q2[b], q2[b], q2[a]]
+        ring_s += [first[i], first[j], first[j], first[i]]
         ring_f += [(k, k + 2, k + 1), (k, k + 3, k + 2)]
         k += 4
     put(np.array(ring_v), np.array(ring_f), np.array(ring_uv), TRIM, src=ring_s)
@@ -156,8 +205,8 @@ def finish(g, x, flat, f, part, w, h):
     if not hasattr(g, 'pin'):
         # woven label, inside the back neck
         u_, v_ = np.meshgrid(np.linspace(-1, 1, 7), np.linspace(-1, 1, 3), indexing='ij')
-        q = np.stack([u_.ravel() * 0.034, 1.492 + v_.ravel() * 0.011], 1)
-        p_, _ = carriers['back'](q, np.full(len(q), -0.0036))
+        q = np.stack([u_.ravel() * 0.034, getattr(g, 'label_y', 1.492) + v_.ravel() * 0.011], 1)
+        p_, _ = carriers['back'](q, np.full(len(q), -0.0036 if thick < 0.0035 and deep is None else -thick - 0.0009))
         fc = np.array([(i * 3 + j, (i + 1) * 3 + j, (i + 1) * 3 + j + 1) for i in range(6) for j in range(2)]
                       + [(i * 3 + j, (i + 1) * 3 + j + 1, i * 3 + j + 1) for i in range(6) for j in range(2)])
         qf = p_[fc]
@@ -169,4 +218,5 @@ def finish(g, x, flat, f, part, w, h):
     return dict(x=np.concatenate(verts), f=np.concatenate(faces), kind=np.concatenate(kinds),
                 uv=np.concatenate(uvs), pan=np.concatenate(pans), place=np.concatenate(places), src=np.concatenate(srcs),
                 seam=np.r_[seam, np.ones(total - len(x))], hem=np.r_[hem, np.ones(total - len(x))], shell_n=len(x), shell_f=len(f), weld=w, flat=flat, part=part,
-                names=np.array([p.name for p in g.panels]))
+                names=np.array([p.name for p in g.panels]),
+                crease_name=np.array(list(getattr(g, 'creased', {})), dtype='U16'), crease_at=np.array(list(getattr(g, 'creased', {}).values()), float))

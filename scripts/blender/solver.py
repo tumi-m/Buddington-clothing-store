@@ -37,7 +37,7 @@ def _sample(g, lo, h, x, y, z):
 
 @njit(cache=True, fastmath=True)
 def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
-        frames, iters, dt, gravity, wind, thick, friction, damp, sew_from, self_r, sew_gap, anc, anc_p, anc_k, arm0, arm1, lower_at, lower_for):
+        frames, iters, dt, gravity, wind, thick, friction, damp, sew_from, self_r, sew_gap, anc, anc_p, anc_k, arm0, arm1, lower_at, lower_for, lap, lap_gap):
     n = x.shape[0]
     v = np.zeros_like(x)
     p = x.copy()
@@ -93,6 +93,13 @@ def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
                 i = anc[s]
                 for c in range(3):
                     p[i, c] += (anc_p[s, c] - p[i, c]) * anc_k[s, c]
+            # one front lies over the other and may never pass through it
+            for s in range(lap.shape[0]):
+                i, j = lap[s]
+                w = inv_m[i] + inv_m[j]
+                c = lap_gap[s] - (p[i, 2] - p[j, 2])
+                if c > 0 and w > 0:
+                    p[i, 2] += c * inv_m[i] / w; p[j, 2] -= c * inv_m[j] / w
             for s in range(ne):
                 i, j = e[s]
                 dx, dy, dz = p[j, 0] - p[i, 0], p[j, 1] - p[i, 1], p[j, 2] - p[i, 2]
@@ -202,3 +209,41 @@ def edges_and_bends(f, flat):
     bd = np.array([v for v in e.values() if len(v) == 2], np.int64)
     L = lambda q: np.linalg.norm(flat[q[:, 0]] - flat[q[:, 1]], axis=1)
     return ed, L(ed), bd, L(bd)
+
+
+def fair(x, f, q, steps=6, lam=0.50, mu=-0.53):
+    """Press out ripples shorter than a few stitches without shrinking the cut.
+    `q` is each triangle laid flat (nf, 3, 2): weighted by the pattern itself the
+    pressing sees folds, not the accidents of the mesh. Cloth is moved in and out
+    only: slid along itself it would drag seams and weave about. An open edge is
+    smoothed along itself, so hems stay hems."""
+    import scipy.sparse as sp
+    n = len(x)
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    u, c = np.unique(e, axis=0, return_counts=True)
+    rim = np.zeros(n, bool)
+    rim[u[c == 1].ravel()] = True
+    u = u[c == 1]
+    A = sp.csr_matrix((np.ones(2 * len(u)), (np.r_[u[:, 0], u[:, 1]], np.r_[u[:, 1], u[:, 0]])), (n, n))
+    A = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+
+    a = np.abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])) + 1e-12        # twice the area
+    i, j, v = [], [], []
+    for k in range(3):
+        p, r, s = q[:, k], q[:, (k + 1) % 3], q[:, (k + 2) % 3]
+        cot = np.clip(((r - p) * (s - p)).sum(1) / a, 0.02, 4) / 2
+        i += [f[:, (k + 1) % 3], f[:, (k + 2) % 3]]; j += [f[:, (k + 2) % 3], f[:, (k + 1) % 3]]; v += [cot, cot]
+    L = sp.csr_matrix((np.concatenate(v), (np.concatenate(i), np.concatenate(j))), (n, n))
+    d = np.asarray(L.sum(1)).ravel()
+    mass = np.bincount(f.ravel(), np.repeat(a / 6, 3), n)
+    reach = np.median(mass / d)
+    t = np.minimum(reach / mass, 1 / d)[:, None]
+    L, d = L.tocsr(), d[:, None]
+    for _ in range(steps):
+        c = np.cross(x[f[:, 1]] - x[f[:, 0]], x[f[:, 2]] - x[f[:, 0]])
+        N = np.stack([np.bincount(f.ravel(), np.repeat(c[:, k], 3), n) for k in range(3)], 1)
+        N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
+        for k in (lam, mu):
+            g = t * (L @ x - d * x)
+            x = x + k * np.where(rim[:, None], A @ x - x, N * (g * N).sum(1, keepdims=True))
+    return x
