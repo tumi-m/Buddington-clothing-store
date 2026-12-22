@@ -2,6 +2,9 @@ import type { Config } from 'tailwindcss'
 
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  // A touch screen keeps :hover on whatever was tapped last, which leaves buttons
+  // looking chosen. hover: only applies where there is a pointer to hover with.
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     // Set on the theme, not under `extend`: the system has no round corners and
     // no shadows, so every rounded-* and shadow-* utility resolves to nothing.

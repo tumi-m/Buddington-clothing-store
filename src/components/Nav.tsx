@@ -39,7 +39,7 @@ function useBagBump(count: number): boolean {
 
 const CELL =
   'gauge-host ring-in flex min-w-[2.75rem] shrink-0 items-center border-l border-white/20 px-[7px] ' +
-  'min-[360px]:px-[8.5px] md:px-4 lg:px-6 text-[0.8rem] min-[360px]:text-[0.86rem] md:text-[1rem] ' +
+  'min-[360px]:px-[8.5px] md:px-[calc(1rem-var(--pinch))] lg:px-6 text-[0.8rem] min-[360px]:text-[0.86rem] md:text-[1rem] ' +
   'font-bold uppercase tracking-[-0.01em] transition-colors duration-150'
 
 interface NavCellProps {
@@ -68,13 +68,13 @@ export function Nav({ view, onNavigate }: NavProps) {
   const bump = useBagBump(count)
 
   return (
-    <header className="sticky top-0 z-40 bg-ink text-paper">
-      <div className="flex h-16 items-stretch">
+    <header className="nav-bar sticky top-0 z-40 bg-ink text-paper">
+      <div className="safe-x flex h-16 items-stretch">
         <button
           onClick={() => onNavigate('home')}
           aria-label="Buddington, home"
           aria-current={view === 'home' ? 'page' : undefined}
-          className="gauge-host ring-in flex shrink-0 items-center pl-2.5 pr-2 min-[360px]:pl-4 md:px-6 lg:px-10"
+          className="gauge-host ring-in flex shrink-0 items-center pl-2.5 pr-2 min-[360px]:pl-4 md:px-[calc(1.5rem-2*var(--pinch))] lg:px-10"
         >
           <span className="nav-mark gauge text-[0.86rem] font-extrabold uppercase tracking-[-0.02em] min-[360px]:text-[0.95rem] md:text-[1.35rem]">
             Buddington
@@ -93,6 +93,7 @@ export function Nav({ view, onNavigate }: NavProps) {
             <NavCell word="Experience" current={view === 'experience'} onClick={() => onNavigate('experience')} />
             <button
               onClick={open}
+              data-bag-button
               aria-label={`Open bag, ${count} item${count === 1 ? '' : 's'}`}
               className={`${CELL} nav-bag justify-center gap-[0.35em] md:min-w-[6rem] ${
                 count > 0 ? 'bg-paper text-ink hover:bg-accent-light' : 'hover:bg-white/10'

@@ -38,6 +38,20 @@ describe('spotify links', () => {
     assert.equal(parseMusicLink(`  https://open.spotify.com/playlist/${PL}\n`)?.id, PL)
   })
 
+  it('reads a link with no scheme, as the placeholder shows it', () => {
+    assert.equal(
+      parseMusicLink(`open.spotify.com/playlist/${PL}?si=abc123`)?.embedUrl,
+      `https://open.spotify.com/embed/playlist/${PL}`,
+    )
+    assert.equal(parseMusicLink(`Open.Spotify.com/album/${PL}`)?.kind, 'album')
+  })
+
+  it('does not lend a scheme to any other host', () => {
+    assert.equal(parseMusicLink(`open.spotify.com.example.com/playlist/${PL}`), null)
+    assert.equal(parseMusicLink(`example.com/open.spotify.com/playlist/${PL}`), null)
+    assert.equal(parseMusicLink(`open.spotify.com@example.com/playlist/${PL}`), null)
+  })
+
   it('rejects ids of the wrong shape and unsupported kinds', () => {
     assert.equal(parseMusicLink('https://open.spotify.com/playlist/short'), null)
     assert.equal(parseMusicLink(`https://open.spotify.com/episode/${PL}`), null)
@@ -81,6 +95,11 @@ describe('apple music links', () => {
 
   it('maps song links to tracks', () => {
     assert.equal(parseMusicLink('https://music.apple.com/us/song/blue/1440857782')?.kind, 'track')
+  })
+
+  it('reads a link with no scheme', () => {
+    assert.equal(parseMusicLink('music.apple.com/us/album/blue/1440857781')?.id, '1440857781')
+    assert.equal(parseMusicLink('embed.music.apple.com/us/album/1440857781')?.kind, 'album')
   })
 
   it('rejects malformed apple links', () => {

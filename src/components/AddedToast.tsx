@@ -17,7 +17,7 @@ export function AddedToast() {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-0 top-16 z-[56] flex justify-end"
+      className="safe-x pointer-events-none fixed inset-x-0 top-16 z-[56] flex justify-end"
     >
       {justAdded && (
         <div className="cell-in pointer-events-auto grid w-full grid-cols-[4.75rem_minmax(0,1fr)_2.75rem] border-b border-t border-white/25 bg-ink text-paper sm:w-[31rem] sm:grid-cols-[4.75rem_minmax(0,1fr)_auto_2.75rem] sm:border-l">

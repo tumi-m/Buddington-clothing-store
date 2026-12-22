@@ -5,10 +5,15 @@
 //
 // The name is set as a solid block, one word to a line. Every line has the one
 // width a headline has on this site, and meets both edges of the column by size.
+// On a short screen it is also what gives way, so the size and the way into the
+// bag are always on screen beside the picture.
+//
+// App gives each piece a page of its own (`key`) and puts focus at the start of
+// it, so there is nothing here about moving from one piece to the next.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
-import { PRODUCTS, SIZES, formatPrice, getProductById } from '../data/products'
+import { PRODUCTS, SIZES, formatPrice } from '../data/products'
 import type { Product } from '../data/products'
 import { useCart } from '../cart/CartContext'
 import { FolioBar } from './FolioBar'
@@ -19,39 +24,19 @@ export interface ProductDetailProps {
   product: Product
   onBack: () => void
   onViewInElements: (garmentId: string) => void
-  /** Opens a neighbouring piece. Without it the page swaps pieces in place. */
-  onOpenProduct?: (id: string) => void
+  /** Opens a neighbouring piece. */
+  onOpenProduct: (id: string) => void
 }
 
 export function ProductDetail({ product, onBack, onViewInElements, onOpenProduct }: ProductDetailProps) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  const [localId, setLocalId] = useState<string | null>(null)
-  useEffect(() => setLocalId(null), [product.id])
-  // Opening a piece removes the control that opened it. Start the reader at the name.
-  useEffect(() => {
-    if (document.activeElement === document.body) {
-      rootRef.current?.querySelector('h1')?.focus({ preventScroll: true })
-    }
-  }, [])
-  const shown = (localId && getProductById(localId)) || product
-
-  const openPiece = (id: string) => {
-    if (onOpenProduct) onOpenProduct(id)
-    else setLocalId(id)
-    rootRef.current?.closest('[data-scroller]')?.scrollTo({ top: 0 })
-    // The control that was pressed is gone; hand focus to the new piece's name.
-    requestAnimationFrame(() => rootRef.current?.querySelector('h1')?.focus({ preventScroll: true }))
-  }
-
   return (
-    <div ref={rootRef}>
-      {/* Keyed, so a new piece starts with no size chosen and no error. */}
-      <Buy key={shown.id} product={shown} onBack={onBack} onViewInElements={onViewInElements} />
-      <Spec product={shown} />
-      <Neighbours product={shown} onOpen={openPiece} />
-      <FolioBar section={shown.name} tone="ink" />
+    <>
+      <Buy product={product} onBack={onBack} onViewInElements={onViewInElements} />
+      <Spec product={product} />
+      <Neighbours product={product} onOpen={onOpenProduct} />
+      <FolioBar section={product.name} tone="ink" />
       <FolioFooter tone="ink" />
-    </div>
+    </>
   )
 }
 
@@ -141,20 +126,23 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
       </div>
 
       {/* `contents` on phones: the action then sticks to the bottom of the
-          screen for the whole section, not just for this column. */}
-      <div className="contents lg:block lg:bg-paper">
-        <div className="contents lg:sticky lg:top-16 lg:flex lg:min-h-[calc(100svh-4rem)] lg:flex-col">
+          screen for the whole section, not just for this column. Beside the
+          gallery the column is exactly as tall as the screen under the bar. If a
+          screen is too short even for that, it scrolls until its foot is in view
+          and then stays: hung from the bottom, no part of it can get stuck. */}
+      <div className="contents lg:flex lg:flex-col lg:justify-end lg:bg-paper">
+        <div className="buy contents lg:sticky lg:bottom-0 lg:flex lg:h-[calc(100svh-4rem)] lg:min-h-[33rem] lg:flex-col">
           <button
             onClick={onBack}
-            className="ring-in hidden min-h-[3rem] w-full border-b border-ink px-10 text-left text-[0.92rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper lg:block"
+            className="buy-row ring-in hidden min-h-[3rem] w-full shrink-0 border-b border-ink px-10 text-left text-[0.92rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper lg:block"
           >
             Back to the collection
           </button>
 
-          <div className="flex flex-1 flex-col px-4 pb-8 pt-6 sm:px-6 lg:px-10 lg:pb-7 lg:pt-8">
+          <div className="buy-text gutter flex min-h-0 flex-1 flex-col pb-8 pt-6 lg:pb-7 lg:pt-8">
             <NameBlock name={product.name} />
 
-            <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <div className="mt-5 flex shrink-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
               <p className="text-[1.7rem] font-bold tabular-nums tracking-[-0.02em]">{formatPrice(product)}</p>
               <p className="text-[1rem] text-mute">
                 {product.colorway}
@@ -166,14 +154,14 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
               </p>
             </div>
 
-            <p className="mt-4 max-w-[34rem] text-[1.08rem] leading-relaxed text-ink">{product.description}</p>
+            <p className="mt-4 max-w-[34rem] shrink-0 text-[1.08rem] leading-relaxed text-ink">{product.description}</p>
           </div>
 
           {/* Size: required before a piece can go in the bag. */}
-          <div className="px-4 pb-6 sm:px-6 lg:px-0 lg:pb-0">
+          <div className="gutter shrink-0 pb-6 lg:px-0 lg:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pb-3 lg:px-10">
               <span id="size-label" className="text-[1rem] font-bold">Size</span>
-              <span className="text-[0.92rem] text-mute [text-wrap:pretty]">{fit}</span>
+              <span className={`text-[0.92rem] text-mute [text-wrap:pretty] ${error ? 'buy-yields' : ''}`}>{fit}</span>
               <p role="alert" className="w-full text-[0.95rem] font-semibold text-signal">
                 {error ? 'Choose a size first.' : ''}
               </p>
@@ -196,7 +184,7 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
                     aria-checked={active}
                     tabIndex={active || (!size && i === 0) ? 0 : -1}
                     onClick={() => chooseSize(s)}
-                    className={`gauge-host ring-in h-14 text-[1.15rem] font-bold transition-colors duration-150 lg:h-16 ${
+                    className={`gauge-host ring-in h-14 text-[1.15rem] font-bold transition-colors duration-150 lg:h-[var(--buy-size)] ${
                       active ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-fog'
                     }`}
                   >
@@ -207,10 +195,10 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
             </div>
           </div>
 
-          <div data-action-bar className="sticky bottom-0 z-20 pb-[env(safe-area-inset-bottom)] max-lg:bg-accent-deep lg:static lg:pb-0">
+          <div data-action-bar className="sticky bottom-0 z-20 shrink-0 pb-[env(safe-area-inset-bottom)] max-lg:bg-accent-deep lg:static lg:pb-0">
             <button
               onClick={addToBag}
-              className="gauge-host ring-in flex h-16 w-full items-center justify-between bg-accent-deep px-4 text-left text-white transition-colors duration-150 hover:bg-ink sm:px-6 lg:h-[4.75rem] lg:px-10"
+              className="gauge-host gutter ring-in flex h-16 w-full items-center justify-between bg-accent-deep text-left text-white transition-colors duration-150 hover:bg-ink lg:h-[var(--buy-add)]"
               style={{ '--focus': '#ffffff' } as CSSProperties}
             >
               <span className="add-word gauge text-[1.3rem] font-extrabold uppercase tracking-[-0.02em] lg:text-[1.6rem]">
@@ -224,7 +212,7 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
           </div>
           <button
             onClick={() => onViewInElements(product.id)}
-            className="ring-in min-h-[3.25rem] w-full px-4 text-left text-[0.95rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper sm:px-6 lg:px-10"
+            className="buy-row gutter ring-in min-h-[3.25rem] w-full shrink-0 text-left text-[0.95rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper"
           >
             View in the elements
           </button>
@@ -238,7 +226,8 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
 const SIDE = 0.045
 const FLUSH = /^[AJTVWXY]/i
 
-/** One line per word, one letter width throughout, each line sized to the column. */
+/** One line per word, one letter width throughout, each line sized to the column,
+ *  or to the height that is left for the block where that is the tighter fit. */
 function NameBlock({ name }: { name: string }) {
   const ref = useRef<HTMLHeadingElement>(null)
   const words = name.split(' ')
@@ -252,12 +241,17 @@ function NameBlock({ name }: { name: string }) {
       // Measured in ems of a fixed probe size, so the result holds at any column
       // width and nothing has to listen for resizes.
       h.dataset.probe = ''
+      let ems = 0
       for (const line of h.querySelectorAll<HTMLElement>('[data-word]')) {
         const inset = FLUSH.test(line.textContent ?? '') ? 0 : SIDE
         const em = 100 / (line.getBoundingClientRect().width / 100 - inset)
         line.style.setProperty('--em', em.toFixed(3))
         line.style.marginLeft = `${-inset}em`
+        ems += em
       }
+      // Height of the block for a width of one: a line and the gap over it are
+      // 0.835em, as set in index.css.
+      h.style.setProperty('--ratio', ((ems * 0.835) / 100).toFixed(4))
       delete h.dataset.probe
     }
     fit()
@@ -266,7 +260,7 @@ function NameBlock({ name }: { name: string }) {
   }, [name])
 
   return (
-    <h1 ref={ref} tabIndex={-1} className="name-block font-extrabold uppercase tracking-[-0.03em] outline-none">
+    <h1 ref={ref} className="name-block font-extrabold uppercase tracking-[-0.03em]">
       {words.map(w => (
         <span key={w} data-word className="type-opens">{w}{' '}</span>
       ))}
@@ -282,14 +276,14 @@ function Spec({ product }: { product: Product }) {
     <section aria-label={`${product.name}, facts`} className="bg-paper">
       <dl>
         {rows.map(r => (
-          <div key={r.label} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-4 border-b border-ink px-4 py-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:px-6 lg:grid-cols-2 lg:gap-x-px lg:px-0 lg:py-5">
+          <div key={r.label} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-4 gutter border-b border-ink py-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-2 lg:gap-x-px lg:px-0 lg:py-5">
             <dt className="text-[1.15rem] font-extrabold uppercase leading-none tracking-[-0.01em] [font-stretch:70%] sm:text-[1.5rem] lg:pl-10 lg:text-[2rem]">
               {r.label}
             </dt>
             <dd className="max-w-[38rem] text-[1.02rem] leading-snug sm:text-[1.2rem] lg:px-10">{r.value}</dd>
           </div>
         ))}
-        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-4 px-4 py-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:px-6 lg:grid-cols-2 lg:gap-x-px lg:px-0 lg:py-5">
+        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-4 gutter py-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-2 lg:gap-x-px lg:px-0 lg:py-5">
           <dt className="text-[1.15rem] font-extrabold uppercase leading-none tracking-[-0.01em] [font-stretch:70%] sm:text-[1.5rem] lg:pl-10 lg:text-[2rem]">
             Style
           </dt>
@@ -309,7 +303,7 @@ function Neighbours({ product, onOpen }: { product: Product; onOpen: (id: string
   const prev = PRODUCTS[(at - 1 + PRODUCTS.length) % PRODUCTS.length]
   const next = PRODUCTS[(at + 1) % PRODUCTS.length]
   return (
-    <nav aria-label="Other pieces" className="grid grid-cols-[2fr_3fr] gap-px border-t border-ink bg-ink lg:grid-cols-[5fr_7fr]">
+    <nav aria-label="Other pieces" className="safe-x grid grid-cols-[2fr_3fr] gap-px border-t border-ink bg-ink lg:grid-cols-[5fr_7fr]">
       <Neighbour piece={prev} word="Previous" onOpen={onOpen} />
       <Neighbour piece={next} word="Next" onOpen={onOpen} />
     </nav>

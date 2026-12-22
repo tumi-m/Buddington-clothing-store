@@ -10,6 +10,9 @@
 
 export type ProductCategory = 'outerwear' | 'tailoring' | 'knitwear' | 'trousers'
 
+/** What the collection page is narrowed to. */
+export type ShopFilter = 'ALL' | ProductCategory
+
 export interface ProductRenders {
   front: string
   back: string

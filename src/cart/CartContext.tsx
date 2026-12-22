@@ -6,6 +6,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { currentEntry, goTo, leave, useEntry } from '../hooks/useEntry'
 
 export interface CartItem {
   id: string
@@ -39,7 +40,6 @@ export interface CartContextValue {
   dismissJustAdded: () => void
   open: () => void
   close: () => void
-  toggle: () => void
   addItem: (item: Omit<CartItem, 'qty'>, qty?: number) => void
   removeItem: (key: string) => void
   setQty: (key: string, qty: number) => void
@@ -96,7 +96,8 @@ function loadInitial(): CartItem[] {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(loadInitial)
-  const [isOpen, setIsOpen] = useState(false)
+  // Open and shut live in the browser's history, so Back closes the bag first.
+  const isOpen = useEntry(e => e.bag !== undefined)
   const [justAdded, setJustAdded] = useState<CartItem | null>(null)
 
   useEffect(() => {
@@ -110,9 +111,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(id)
   }, [justAdded])
 
-  const open   = useCallback(() => setIsOpen(true), [])
-  const close  = useCallback(() => setIsOpen(false), [])
-  const toggle = useCallback(() => setIsOpen(o => !o), [])
+  const open = useCallback(() => {
+    const at = currentEntry()
+    if (!at.bag) goTo({ bag: 'bag', base: at.depth })
+  }, [])
+  const close = useCallback(() => {
+    if (currentEntry().bag) leave({ bag: undefined })
+  }, [])
   const dismissJustAdded = useCallback(() => setJustAdded(null), [])
 
   const addItem = useCallback((item: Omit<CartItem, 'qty'>, qty = 1) => {
@@ -164,9 +169,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CartContextValue>(() => ({
     items, count, subtotal, isOpen, justAdded, dismissJustAdded,
-    open, close, toggle, addItem, removeItem, setQty, setSize, clear,
+    open, close, addItem, removeItem, setQty, setSize, clear,
   }), [items, count, subtotal, isOpen, justAdded, dismissJustAdded,
-       open, close, toggle, addItem, removeItem, setQty, setSize, clear])
+       open, close, addItem, removeItem, setQty, setSize, clear])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

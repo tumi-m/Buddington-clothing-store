@@ -5,17 +5,14 @@
 // focus wipes a sample round to its back and opens its name.
 // Signal red: at most once per screen, on the first "last piece" only.
 
-import { useState } from 'react'
 import type { View } from '../types'
-import { PRODUCTS, formatPrice, type Product, type ProductCategory } from '../data/products'
+import { PRODUCTS, formatPrice, type Product, type ShopFilter } from '../data/products'
 import { useCart } from '../cart/CartContext'
 import { FolioBar } from './FolioBar'
 import { FolioFooter } from './FolioFooter'
 import { AssetPlate } from './AssetPlate'
 
-type Filter = 'ALL' | ProductCategory
-
-const FILTERS: { key: Filter; label: string }[] = [
+const FILTERS: { key: ShopFilter; label: string }[] = [
   { key: 'ALL',        label: 'All' },
   { key: 'outerwear',  label: 'Outerwear' },
   { key: 'tailoring',  label: 'Tailoring' },
@@ -23,7 +20,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'trousers',   label: 'Trousers' },
 ]
 
-const inFilter = (f: Filter) => (f === 'ALL' ? PRODUCTS : PRODUCTS.filter(p => p.category === f))
+const inFilter = (f: ShopFilter) => (f === 'ALL' ? PRODUCTS : PRODUCTS.filter(p => p.category === f))
 
 /**
  * Column spans of the 12-column desktop grid, after the lead cell. The lead
@@ -47,13 +44,15 @@ const SPAN: Record<number, string> = {
 }
 
 export interface ShopProps {
+  /** Held by App, so going back from a piece finds the page as it was left. */
+  filter: ShopFilter
+  onFilter: (f: ShopFilter) => void
   onOpenProduct: (id: string) => void
   onNavigate: (v: View) => void
   onViewInElements: (garmentId: string) => void
 }
 
-export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps) {
-  const [filter, setFilter] = useState<Filter>('ALL')
+export function Shop({ filter, onFilter, onOpenProduct, onNavigate, onViewInElements }: ShopProps) {
   const shown = inFilter(filter)
   const spans = [7, ...spansFor(shown.length - 1)]
   const firstLast = shown.find(p => p.badge === 'LAST PIECE')?.id
@@ -62,10 +61,10 @@ export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps)
     <>
       <section
         aria-label="The collection"
-        className="grid grid-cols-2 gap-px bg-ink lg:grid-cols-12"
+        className="safe-x grid grid-cols-2 gap-px bg-ink lg:grid-cols-12"
       >
         {/* Headline cell: the filters are the largest type on the page. */}
-        <div className="col-span-2 flex flex-col justify-between bg-paper px-4 pb-6 pt-7 sm:px-6 lg:col-span-5 lg:min-h-[calc(100svh-4rem)] lg:px-10 lg:pb-9 lg:pt-9">
+        <div className="col-span-2 flex flex-col justify-between gutter bg-paper pb-6 pt-7 lg:col-span-5 lg:min-h-[calc(100svh-4rem)] lg:pb-9 lg:pt-9">
           <h1 className="text-[1.05rem] font-bold leading-snug tracking-[-0.01em] sm:text-[1.25rem]">
             Autumn / Winter 2041
           </h1>
@@ -76,7 +75,7 @@ export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps)
               return (
                 <button
                   key={f.key}
-                  onClick={() => setFilter(f.key)}
+                  onClick={() => onFilter(f.key)}
                   aria-pressed={active}
                   className={`filter-word gauge relative flex items-start font-extrabold uppercase leading-[0.96] tracking-[-0.03em] ${
                     active ? 'gauge-on text-ink' : 'text-mute hover:text-ink'
@@ -119,14 +118,14 @@ export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps)
         {shown.length === 0 && (
           <div className="col-span-2 flex flex-col items-start justify-end gap-6 bg-fog p-6 lg:col-span-7 lg:p-10">
             <p className="film-display text-[2.4rem] uppercase">Nothing hangs here yet.</p>
-            <button onClick={() => setFilter('ALL')} className="btn-secondary">Show all pieces</button>
+            <button onClick={() => onFilter('ALL')} className="btn-secondary">Show all pieces</button>
           </div>
         )}
       </section>
 
       <FolioBar section="Collection" />
 
-      <section className="gauge-host flex min-h-[62svh] lg:min-h-[70svh] flex-col justify-between bg-accent-deep px-4 pb-6 pt-14 text-white sm:px-6 lg:px-10 lg:pb-10 lg:pt-20">
+      <section className="gauge-host gutter flex min-h-[62svh] lg:min-h-[70svh] flex-col justify-between bg-accent-deep pb-6 pt-14 text-white lg:pb-10 lg:pt-20">
         <h2 className="max-w-[12ch] font-extrabold uppercase leading-[0.88] tracking-[-0.035em] [font-stretch:112%] [word-spacing:0.1em]" style={{ fontSize: 'clamp(2.6rem, 12.6vw, 10rem)' }}>
           Not sure how it hangs?
         </h2>

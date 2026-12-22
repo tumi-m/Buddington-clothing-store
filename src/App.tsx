@@ -1,8 +1,10 @@
 // FILE: src/App.tsx
 // Single-page view-state shell (no router: AGENTS.md). The editorial screens
 // share one scroll container; the experience is a full-screen view beside them.
+// Which view is showing comes from the browser's own history (useEntry), so the
+// phone's Back button works; nothing is put in the URL.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Nav } from './components/Nav'
 import { Home } from './components/Home'
 import { Shop } from './components/Shop'
@@ -10,116 +12,177 @@ import { ProductDetail } from './components/ProductDetail'
 import { GhostCapsule } from './components/GhostCapsule'
 import { CartDrawer } from './components/CartDrawer'
 import { AddedToast } from './components/AddedToast'
+import { FieldGate, FieldLoading, refetchStyles } from './components/FieldGate'
+import { amend, currentEntry, goTo, leave, useEntry } from './hooks/useEntry'
 import { useScrollChrome } from './hooks/useScrollChrome'
 import { useMusicDockPlacement } from './music/MusicContext'
 import { getProductById } from './data/products'
-import { GARMENTS } from './data/garments'
 import type { View } from './types'
 
 // The field carries the whole 3D stack, so it is fetched only when asked for.
-const Experience = lazy(() => import('./components/Experience'))
+const loadField = () => import('./components/Experience')
+
+/** Read out when a page takes focus, and shown on the browser's tab. */
+const NAME: Record<Exclude<View, 'product'>, string> = {
+  home: 'Home',
+  shop: 'Collection',
+  ghost: 'Ghost',
+  experience: 'Experience',
+}
+
+const openProduct = (id: string) => {
+  const at = currentEntry()
+  goTo({
+    view: 'product',
+    productId: id,
+    // From one piece to the next, "back" still means the collection.
+    base: at.view === 'shop' ? at.depth : at.view === 'product' ? at.base : undefined,
+  })
+}
+
+const enterExperience = (garment = currentEntry().garment) =>
+  goTo({ view: 'experience', garment, base: currentEntry().depth })
+
+// Back to where they came in from, exactly as they left it.
+const exitExperience = () => leave({ view: 'home' })
+
+// From a piece this is a step back, so the filter and the place are kept. From
+// anywhere else the collection starts at the top with everything in it.
+const backToCollection = () => leave({ view: 'shop', filter: 'ALL' })
 
 export default function App() {
-  const [view, setView] = useState<View>('home')
-  const [productId, setProductId] = useState<string | null>(null)
-  const [returnView, setReturnView] = useState<View>('home')
-  const [selectedGarment, setSelectedGarment] = useState<string>(GARMENTS[0].id)
+  const view = useEntry(e => e.view)
+  const productId = useEntry(e => e.productId)
+  const garment = useEntry(e => e.garment)
+  const filter = useEntry(e => e.filter)
+  // The page under the bag. Opening the bag is a step in the history, not a new page.
+  const page = useEntry(e => (e.bag ? e.base ?? e.depth : e.depth))
+  const product = view === 'product' && productId ? getProductById(productId) : undefined
+  const name = view === 'product' ? product?.name ?? 'Missing piece' : NAME[view]
 
   // The editorial shell is its own scroll container (the document never
-  // scrolls), so view changes reset this element rather than the window.
+  // scrolls), so view changes set this element rather than the window.
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const resetScroll = useCallback(() => {
-    scrollerRef.current?.scrollTo({ top: 0 })
-  }, [])
+  const viewRef = useRef<HTMLElement | null>(null)
+
+  // A new page starts at the top; one gone back to starts where it was left.
+  useLayoutEffect(() => {
+    scrollerRef.current?.scrollTo({ top: currentEntry().scroll })
+  }, [page])
+
+  // The control that was pressed usually leaves with its page. Focus goes to the
+  // new one, which also has it read out. Never on arrival: nobody asked for it.
+  const focused = useRef(page)
+  useEffect(() => {
+    document.title = view === 'home' ? 'Buddington. A/W 41 Collection' : `${name}. Buddington`
+    if (focused.current === page) return
+    focused.current = page
+    viewRef.current?.focus({ preventScroll: true })
+  }, [page, view, name])
 
   // Publishes scroll progress + a scrolled flag onto the container for the
   // progress rail and the condensing nav to read in CSS.
-  useScrollChrome(scrollerRef)
+  useScrollChrome(scrollerRef, page)
 
   // Keep the sound dock clear of each view's own controls and text.
   useMusicDockPlacement(view === 'experience' ? 'immersive' : 'editorial')
 
   const navigate = useCallback((v: View) => {
-    if (view !== 'experience') setReturnView(view)
-    setView(v)
-    // Reset scroll on view change. The editorial shell scrolls inside its own
-    // container, not the document, so window.scrollTo would do nothing here.
-    if (v !== 'experience') resetScroll()
-  }, [view])
-
-  const openProduct = useCallback((id: string) => {
-    setProductId(id)
-    setView('product')
-    resetScroll()
+    const at = currentEntry().view
+    if (v === at) scrollerRef.current?.scrollTo({ top: 0 })
+    else if (v === 'experience') enterExperience()
+    else if (v === 'shop' && at === 'product') backToCollection()
+    else goTo({ view: v, filter: 'ALL' })
   }, [])
 
-  const enterExperience = useCallback((garmentId?: string) => {
-    const target = garmentId ?? selectedGarment
-    setSelectedGarment(target)
-    setView('experience')
-  }, [selectedGarment])
-
-  const exitExperience = useCallback(() => {
-    setView(returnView)
-  }, [returnView])
-
-  if (view === 'experience') {
-    return (
-      <>
-        <Suspense fallback={<div className="absolute inset-0 bg-ink" role="status" aria-label="Loading the experience" />}>
-          <Experience
-            garment={selectedGarment}
-            onGarmentChange={setSelectedGarment}
-            onNavigate={navigate}
-            onExit={exitExperience}
-          />
-        </Suspense>
-        <CartDrawer />
-        <AddedToast />
-      </>
-    )
-  }
-
-  // ── Editorial shell (scrollable, house grammar) ───────────────────────────
-  const product = productId ? getProductById(productId) : undefined
+  // A lazy component that failed stays failed, so each failure gets a fresh one.
+  const [Experience, setExperience] = useState(() => lazy(loadField))
+  const renewField = useCallback(() => {
+    setExperience(() => lazy(() => refetchStyles().then(loadField)))
+  }, [])
 
   return (
-    <div ref={scrollerRef} data-scroller className="absolute inset-0 overflow-y-auto bg-paper text-ink">
-      {/* Keyboard users can jump the nav straight to the page content. */}
-      <a
-        href="#main"
-        className="sr-only-focusable btn-primary absolute left-4 top-4 z-50"
-      >
-        Skip to content
-      </a>
-      <Nav view={view} onNavigate={navigate} tone={view === 'home' ? 'loud' : 'default'} />
-      {/* `key` restarts the entrance animation on every view change. */}
-      <main id="main" key={view} className="view-enter">
-        {view === 'home' && <Home onNavigate={navigate} onOpenProduct={openProduct} />}
-        {view === 'shop' && <Shop onOpenProduct={openProduct} onNavigate={navigate} onViewInElements={enterExperience} />}
-        {view === 'product' && product && (
-          <ProductDetail
-            product={product}
-            onBack={() => navigate('shop')}
-            onViewInElements={enterExperience}
-            onOpenProduct={openProduct}
-          />
-        )}
-        {view === 'product' && !product && (
-          <MissingProduct onBack={() => navigate('shop')} />
-        )}
-        {view === 'ghost' && <GhostCapsule />}
-      </main>
+    <>
+      {view === 'experience' ? (
+        <div
+          ref={el => { viewRef.current = el }}
+          tabIndex={-1}
+          role="group"
+          aria-label={name}
+          className="absolute inset-0"
+        >
+          <FieldGate onNavigate={navigate} onBack={exitExperience} onFail={renewField}>
+            <Suspense fallback={<FieldLoading onNavigate={navigate} />}>
+              <Experience
+                garment={garment}
+                onGarmentChange={id => amend({ garment: id })}
+                onNavigate={navigate}
+                onExit={exitExperience}
+              />
+            </Suspense>
+          </FieldGate>
+        </div>
+      ) : (
+        // ── Editorial shell (scrollable, house grammar) ─────────────────────
+        <div ref={scrollerRef} data-scroller className="absolute inset-0 overflow-y-auto bg-paper text-ink">
+          {/* Keyboard users can jump the nav straight to the page content. */}
+          <a
+            href="#main"
+            onClick={e => {
+              // Followed as a link it would add a hash to the URL and an entry to Back.
+              e.preventDefault()
+              viewRef.current?.focus()
+            }}
+            className="sr-only-focusable btn-primary absolute left-4 top-4 z-50"
+          >
+            Skip to content
+          </a>
+          <Nav view={view} onNavigate={navigate} tone={view === 'home' ? 'loud' : 'default'} />
+          {/* `key` restarts the entrance animation on every view change, and gives
+              each piece a page of its own: no size carried over from the last. */}
+          <main
+            id="main"
+            key={product?.id ?? view}
+            ref={el => { viewRef.current = el }}
+            tabIndex={-1}
+            aria-label={name}
+            className="view-enter"
+          >
+            {view === 'home' && <Home onNavigate={navigate} onOpenProduct={openProduct} />}
+            {view === 'shop' && (
+              <Shop
+                filter={filter}
+                onFilter={f => amend({ filter: f })}
+                onOpenProduct={openProduct}
+                onNavigate={navigate}
+                onViewInElements={enterExperience}
+              />
+            )}
+            {view === 'product' && product && (
+              <ProductDetail
+                product={product}
+                onBack={backToCollection}
+                onViewInElements={enterExperience}
+                onOpenProduct={openProduct}
+              />
+            )}
+            {view === 'product' && !product && <MissingProduct onBack={backToCollection} />}
+            {view === 'ghost' && <GhostCapsule />}
+          </main>
+        </div>
+      )}
 
+      {/* Beside the views, not inside them: what has been typed at the checkout
+          outlives a look at another page. */}
       <CartDrawer />
       <AddedToast />
-    </div>
+    </>
   )
 }
 
 function MissingProduct({ onBack }: { onBack: () => void }) {
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-24 text-center sm:px-6 lg:px-8">
+    <div className="gutter mx-auto max-w-[1200px] py-24 text-center">
       <p className="mt-5 text-[1.5rem] font-medium text-ink">
         That piece is no longer in the collection.
       </p>

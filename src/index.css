@@ -46,6 +46,34 @@ h1, h2, h3 {
 }
 ::-webkit-scrollbar-thumb:hover { background: #0b0d12; }
 
+/* ── Side margins ────────────────────────────────────────────────────────────
+   One rule for the whole site. --cut is how far a phone lying on its side has a
+   camera cutout reaching in, and nothing anywhere else. Grounds and pictures run
+   under it; words and controls do not. `gutter` is the margin of a page, never
+   less than the cut. `safe-x` is for a ruled grid, whose own ground fills the
+   cut instead; whatever is inside it is already clear. */
+:root {
+  --cut-l: env(safe-area-inset-left, 0px);
+  --cut-r: env(safe-area-inset-right, 0px);
+  --gutter: 1rem;
+}
+@media (min-width: 640px) { :root { --gutter: 1.5rem; } }
+@media (min-width: 1024px) { :root { --gutter: 2.5rem; } }
+@layer components {
+  .gutter {
+    padding-left: max(var(--gutter), var(--cut-l));
+    padding-right: max(var(--gutter), var(--cut-r));
+  }
+  .safe-x {
+    padding-left: var(--cut-l);
+    padding-right: var(--cut-r);
+  }
+  .safe-x > * {
+    --cut-l: 0px;
+    --cut-r: 0px;
+  }
+}
+
 /* Hide scrollbars on swipeable strips (garment carousel, mobile nav) while
    keeping them scrollable. */
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -181,6 +209,10 @@ h1, h2, h3 {
   visibility: hidden;
   font-stretch: var(--gale, 118%);
 }
+
+/* A phone on its side is wide enough for the open bar, less its cutouts. The cells
+   give up the difference. */
+.nav-bar { --pinch: min(0.5rem, var(--cut-l)); }
 
 /* The bar. On phones the words stay closed, which is what lets every control
    fit at 320px; from 640px up they have room to open. */
@@ -460,7 +492,8 @@ input[type="range"]::-moz-range-thumb {
    Each cell is its own container, so one caption works at 3 columns or 12. */
 .filter-word {
   --gale: 108%;
-  font-size: clamp(2.9rem, 4.7vw, 6rem);
+  /* The longest word, open, with its count beside it is 7.4em. */
+  font-size: clamp(min(2.9rem, (100vw - 2rem) / 7.4), 4.7vw, 6rem);
 }
 .piece {
   container-type: inline-size;
@@ -511,24 +544,43 @@ input[type="range"]::-moz-range-thumb {
 .size-word { --calm: 88%; --gale: 125%; }
 .add-word  { --calm: 100%; --gale: 125%; }
 
-/* The name block. --em is each word's own size, set by NameBlock so that the
-   word fills 100cqw exactly. The width is the headline width for every line. */
+/* The name block. --em is each word's own size and --ratio the height of the
+   block over its width, both set by NameBlock, so that a word fills 100cqw
+   exactly, or less if the block has been squeezed. The letters have the headline
+   width on every line. */
 .name-block {
   --gale: 112%;
-  container-type: inline-size;
+  container-type: size;
   width: min(100%, 74svh);
+  aspect-ratio: 1 / var(--ratio, 0.4);
+  flex: 0 1 auto;
 }
 .name-block [data-word] {
   display: block;
   width: max-content;
   white-space: nowrap;
-  font-size: calc(var(--em, 15) * 1cqw);
+  font-size: calc(var(--em, 15) * min(1cqw, 1cqh / var(--ratio, 0.4)));
   line-height: 0.79;
   margin-top: 0.045em;
 }
 .name-block[data-probe] [data-word] {
   font-size: 100px;
   animation: none;
+}
+
+/* The buying column. On a laptop with its browser open there is not much height,
+   so the rows close up before the name has to. */
+.buy { --buy-size: 4rem; --buy-add: 4.75rem; }
+@media (min-width: 1024px) {
+  .name-block { min-height: 5rem; }
+}
+@media (min-width: 1024px) and (max-height: 760px) {
+  .buy { --buy-size: 3.25rem; --buy-add: 4rem; }
+  .buy-row { min-height: 2.75rem; }
+  .buy-text { padding-block: 1.4rem 1rem; }
+  .buy-text > * + * { margin-top: 0.7rem; }
+  /* No room for the fit and the error too. The fit is in the list below as well. */
+  .buy-yields { display: none; }
 }
 
 .sound-panel {
@@ -543,22 +595,27 @@ input[type="range"]::-moz-range-thumb {
 }
 /* The sound panel opens out of its own control: down from the bar, down from the
    corner of the picture in the field, up from the footer row on phones. */
-.sound-dock { bottom: 0; }
+.sound-dock { bottom: 0; right: var(--cut-r); }
 .sound-dock.hangs {
   top: 4rem;
   bottom: auto;
+  left: var(--cut-l);
+  right: auto;
   flex-direction: column-reverse;
 }
 .hangs .sound-panel { clip-path: inset(0 0 100% 0); }
 @media (min-width: 768px) {
   .sound-dock { top: 4rem; bottom: auto; }
-  .sound-dock:not(.hangs) { right: var(--sound-right, 0px); }
+  /* 25rem is the panel's own width: it stops at the screen's edge, or a cutout. */
+  .sound-dock:not(.hangs) { right: min(var(--sound-right, 0px), 100vw - 25rem - var(--cut-l)); }
   .sound-panel { clip-path: inset(0 0 100% 0); }
 }
 .sound-dock .sound-panel.is-open { clip-path: inset(0); }
 
 /* Focus must land clear of the bar above and, on phones, the bag bar below. */
 [data-scroller] { scroll-padding: 5rem 0 1.5rem; }
+/* The bar itself is always in view: reaching it with Tab must not move the page. */
+[data-scroller] > header button { scroll-margin-top: -5rem; }
 @media (max-width: 1023px) {
   [data-scroller]:has([data-action-bar]) { scroll-padding-bottom: 5.5rem; }
 }

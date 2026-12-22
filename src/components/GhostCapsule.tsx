@@ -77,8 +77,8 @@ function Ticket({ piece, wide = false }: { piece: GhostPiece; wide?: boolean }) 
       price: piece.price, currency: piece.currency, image: piece.renders.front,
     })
   return (
-    <div className="flex flex-col items-stretch bg-ink text-paper sm:min-h-[6rem] sm:flex-row">
-      <div className="flex min-w-0 flex-1 items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
+    <div className={`safe-x flex flex-col items-stretch bg-ink text-paper sm:min-h-[6rem] sm:flex-row ${wide ? '' : 'md:max-lg:flex-col'}`}>
+      <div className="gutter flex min-w-0 flex-1 items-center justify-between gap-4 py-4">
         <div className="min-w-0">
           <h2 className={`font-extrabold uppercase leading-none tracking-[-0.025em] [font-stretch:70%] [word-spacing:0.1em] ${wide ? 'text-[clamp(1.6rem,3.2vw,2.9rem)]' : 'text-[clamp(1.4rem,2.3vw,2.1rem)]'}`}>
             {piece.name}
@@ -91,7 +91,7 @@ function Ticket({ piece, wide = false }: { piece: GhostPiece; wide?: boolean }) 
         type="button"
         onClick={add}
         aria-label={`Add ${piece.name} to bag`}
-        className={`ring-in min-h-[3.25rem] shrink-0 border-t border-white/25 px-4 text-left text-[1rem] font-bold transition-colors duration-150 hover:bg-accent-deep sm:border-l sm:border-t-0 sm:px-8 ${wide ? 'lg:w-[16rem]' : ''}`}
+        className={`ring-in min-h-[3.25rem] shrink-0 border-t border-white/25 px-4 text-left text-[1rem] font-bold transition-colors duration-150 hover:bg-accent-deep sm:border-l sm:border-t-0 sm:px-8 ${wide ? 'lg:w-[16rem]' : 'md:max-lg:border-l-0 md:max-lg:border-t md:max-lg:px-6'}`}
       >
         Add to bag
       </button>
@@ -110,7 +110,7 @@ export function GhostCapsule() {
       </Strips>
       <Ticket piece={shell} wide />
 
-      <section className="grid gap-x-px gap-y-10 border-t border-white/25 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-10 lg:py-28">
+      <section className="gutter grid gap-x-px gap-y-10 border-t border-white/25 py-16 lg:grid-cols-12 lg:py-28">
         <p className="text-balance font-bold leading-[1.02] tracking-[-0.025em] lg:col-span-8" style={{ fontSize: 'clamp(1.9rem, 4.3vw, 4.4rem)' }}>
           A sub-line that breaks silhouette against the gaze of machines: tonal dazzle,
           interference, and negative space worn as armour.
@@ -121,19 +121,21 @@ export function GhostCapsule() {
         </p>
       </section>
 
-      <div className="grid gap-px border-t border-white/25 bg-white/25 md:grid-cols-12">
-        <div className="flex flex-col bg-ink md:col-span-7">
-          <Strips piece={hood} strips={8} crowd={0.62} className="h-[clamp(24rem,88svh,52rem)]" />
-          <Ticket piece={hood} />
-        </div>
-        <div className="flex flex-col bg-ink md:col-span-5">
-          <Strips piece={trouser} strips={5} crowd={0.4} className="h-[clamp(24rem,88svh,52rem)]" />
-          <Ticket piece={trouser} />
+      <div className="safe-x border-t border-white/25">
+        <div className="grid gap-px bg-white/25 md:grid-cols-12">
+          <div className="flex flex-col bg-ink md:col-span-7">
+            <Strips piece={hood} strips={8} crowd={0.62} className="h-[clamp(24rem,88svh,52rem)]" />
+            <Ticket piece={hood} />
+          </div>
+          <div className="flex flex-col bg-ink md:col-span-5">
+            <Strips piece={trouser} strips={5} crowd={0.4} className="h-[clamp(24rem,88svh,52rem)]" />
+            <Ticket piece={trouser} />
+          </div>
         </div>
       </div>
 
       {/* The honesty line, said at the size of a claim. */}
-      <p className="border-t border-white/25 px-4 py-16 font-bold leading-[1.08] tracking-[-0.02em] text-accent-light sm:px-6 lg:px-10 lg:py-28" style={{ fontSize: 'clamp(1.7rem, 4.3vw, 4.4rem)' }}>
+      <p className="gutter border-t border-white/25 py-16 font-bold leading-[1.08] tracking-[-0.02em] text-accent-light lg:py-28" style={{ fontSize: 'clamp(1.7rem, 4.3vw, 4.4rem)' }}>
         <span className="block max-w-[27ch] text-balance">
           Ghost is an aesthetic homage to adversarial fashion, not a guaranteed defeat of computer
           vision.

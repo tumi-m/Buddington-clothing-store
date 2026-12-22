@@ -27,7 +27,11 @@ function focusable(panel: HTMLElement): HTMLElement[] {
   )
 }
 
-export function useDialogFocus(panelRef: RefObject<HTMLElement>, isOpen: boolean): void {
+/**
+ * `home` is a selector for where focus goes on close when the control that opened
+ * the dialog has gone, as the "View bag" button does with its own message.
+ */
+export function useDialogFocus(panelRef: RefObject<HTMLElement>, isOpen: boolean, home?: string): void {
   useEffect(() => {
     const panel = panelRef.current
     if (!isOpen || !panel) return
@@ -52,10 +56,12 @@ export function useDialogFocus(panelRef: RefObject<HTMLElement>, isOpen: boolean
       const first = items[0]
       const last = items[items.length - 1]
       const active = document.activeElement
-      if (e.shiftKey && (active === first || !panel.contains(active))) {
+      // Focus that has slipped out comes back in, whichever way Tab was going.
+      const outside = !panel.contains(active)
+      if (e.shiftKey && (active === first || outside)) {
         e.preventDefault()
         last.focus()
-      } else if (!e.shiftKey && active === last) {
+      } else if (!e.shiftKey && (active === last || outside)) {
         e.preventDefault()
         first.focus()
       }
@@ -65,11 +71,14 @@ export function useDialogFocus(panelRef: RefObject<HTMLElement>, isOpen: boolean
     return () => {
       cancelAnimationFrame(raf)
       document.removeEventListener('keydown', onKeyDown)
-      // Only pull focus back if it is still inside the dialog — otherwise the
-      // user has already moved on and stealing it would be worse.
-      if (previouslyFocused && panel.contains(document.activeElement)) {
-        previouslyFocused.focus()
-      }
+      // Only pull focus back if it is still inside the dialog, or nowhere.
+      // Otherwise the user has already moved on and stealing it would be worse.
+      const active = document.activeElement
+      if (active !== document.body && !panel.contains(active)) return
+      const opener = previouslyFocused?.isConnected && previouslyFocused !== document.body
+        ? previouslyFocused
+        : home ? document.querySelector<HTMLElement>(home) : null
+      opener?.focus({ preventScroll: true })
     }
-  }, [panelRef, isOpen])
+  }, [panelRef, isOpen, home])
 }

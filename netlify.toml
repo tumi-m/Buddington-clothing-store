@@ -5,6 +5,16 @@
 [build.environment]
   NODE_VERSION = "20"
 
+# The same two rules, in the same order, as public/_redirects. Neither is forced,
+# so a file that exists is always served as itself. Functions have their own path.
+
+# A build file from an older release is gone, and must say so. Answered with the
+# page below, a script would arrive as HTML and the browser would not know why.
+[[redirects]]
+  from   = "/assets/*"
+  to     = "/404.html"
+  status = 404
+
 [[redirects]]
   from   = "/*"
   to     = "/index.html"

@@ -12,7 +12,7 @@ export function FolioFooter({ tone = 'ink' }: FolioFooterProps) {
   const ink = tone === 'ink'
   return (
     <footer className={`border-t ${ink ? 'border-white/25 bg-ink text-paper/75' : 'border-ink bg-paper text-mute'}`}>
-      <div className="flex flex-col gap-x-10 gap-y-1.5 px-4 pb-7 pt-6 text-[0.92rem] sm:flex-row sm:flex-wrap sm:items-baseline sm:px-6 lg:px-10">
+      <div className="gutter flex flex-col gap-x-10 gap-y-1.5 pb-7 pt-6 text-[0.92rem] sm:flex-row sm:flex-wrap sm:items-baseline">
         <span className={`text-[1.05rem] font-extrabold uppercase tracking-[-0.02em] [font-stretch:112%] ${ink ? 'text-paper' : 'text-ink'}`}>
           Buddington
         </span>

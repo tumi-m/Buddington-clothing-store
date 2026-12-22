@@ -3,16 +3,20 @@
 // into cells like every other page. Rendered at the app root so it sits above
 // every view. Checkout is a self-contained demonstration with no payment
 // backend: it validates the form, clears the bag and says so.
+//
+// The bag and the checkout are each a step in the browser's history (useEntry),
+// so the phone's Back button goes checkout, bag, page.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { MutableRefObject } from 'react'
 import { useCart, formatMoney, lineKey } from '../cart/CartContext'
 import type { CartItem } from '../cart/CartContext'
 import { SIZES, getSampleImage } from '../data/products'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { currentEntry, goTo, stepBack, useEntry } from '../hooks/useEntry'
+import type { BagStage } from '../hooks/useEntry'
 import { ApplePayButton } from './ApplePayButton'
 import { AssetPlate } from './AssetPlate'
-
-type Stage = 'bag' | 'checkout' | 'done'
 
 const CLOSE_MS = 240
 
@@ -25,27 +29,74 @@ const HEAD_CELL =
   'ring-in border-l border-white/20 px-3.5 text-[0.95rem] font-bold uppercase tracking-[-0.01em] ' +
   'transition-colors duration-150 hover:bg-white/10 sm:px-6 sm:text-[1rem]'
 
+/** What the visitor has typed at the checkout, by field name. */
+type Typed = Record<string, string>
+
 export function CartDrawer() {
   const { items, count, subtotal, isOpen, close, setQty, setSize, removeItem, clear } = useCart()
-  const [stage, setStage] = useState<Stage>('bag')
+  const asked = useEntry(e => e.bag)
+  const order = useEntry(e => e.order)
   const panelRef = useRef<HTMLElement>(null)
 
-  // Focus enters the panel on open, is trapped while open, and returns to the
-  // control that opened it on close.
-  useDialogFocus(panelRef, isOpen)
+  // Going Forward can ask for a checkout with nothing left to pay for.
+  const payable = items.length > 0 && items.every(i => i.size)
+  const wanted = asked === 'checkout' && !payable ? 'bag' : asked
+  // Leaving, the panel keeps its last face until it has slid away.
+  const [last, setLast] = useState<{ stage: BagStage; order?: string }>({ stage: 'bag' })
+  const shown = wanted ? { stage: wanted, order } : last
+  const { stage } = shown
+  useEffect(() => {
+    if (wanted) {
+      setLast({ stage: wanted, order })
+      return
+    }
+    const id = window.setTimeout(() => setLast({ stage: 'bag' }), CLOSE_MS)
+    return () => window.clearTimeout(id)
+  }, [wanted, order])
 
-  const handleClose = useCallback(() => {
-    close()
-    // Let the panel leave before a finished order is cleared off it.
-    window.setTimeout(() => setStage('bag'), CLOSE_MS)
-  }, [close])
+  // Focus enters the panel on open, is trapped while open, and returns to the
+  // control that opened it on close, or to the bag if that has gone.
+  useDialogFocus(panelRef, isOpen, '[data-bag-button]')
+
+  // From one stage to the next the pressed button goes. Focus moves to the head
+  // of the new stage. Opening the panel is useDialogFocus's business.
+  const before = useRef<BagStage>()
+  useEffect(() => {
+    if (before.current && wanted && before.current !== wanted) {
+      panelRef.current?.querySelector<HTMLElement>('[data-stage-head]')?.focus({ preventScroll: true })
+    }
+    before.current = wanted
+  }, [wanted])
+
+  // Kept here, and only here, so checking a size in the bag or closing the panel
+  // does not cost anybody the form. Never written to storage: it has a card in it.
+  const typed = useRef<Typed>({})
+
+  const onPlaced = useCallback(() => {
+    const placed = { bag: 'done', order: String(Math.floor(Math.random() * 9000) + 1000) } as const
+    // The confirmation takes the bag's place in the history, so Back from it is
+    // the shop and not a checkout for an order already placed.
+    stepBack(1, {
+      otherwise: placed,
+      stamp: placed,
+      after: () => {
+        typed.current = {}
+        clear()
+      },
+    })
+  }, [clear])
 
   useEffect(() => {
     if (!isOpen) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose() }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      // Handled here, so nothing behind the panel closes on the same press.
+      e.preventDefault()
+      close()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen, handleClose])
+  }, [isOpen, close])
 
   return (
     // Hidden, not just transparent, when closed: that is what keeps its controls
@@ -56,7 +107,7 @@ export function CartDrawer() {
       aria-hidden={!isOpen}
     >
       <div
-        onClick={handleClose}
+        onClick={close}
         className={`absolute inset-0 bg-ink/60 transition-opacity duration-200 ease-out motion-reduce:transition-none ${
           isOpen ? 'opacity-100' : 'opacity-0'
         }`}
@@ -67,7 +118,9 @@ export function CartDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label="Shopping bag"
-        className={`absolute right-0 top-0 flex h-full w-full flex-col bg-paper text-ink transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none sm:w-[33rem] ${
+        // The ink edge is as wide as a phone's cutout when it lies on that side, and
+        // nothing otherwise.
+        className={`absolute right-0 top-0 flex h-full w-full flex-col border-r-[length:var(--cut-r)] border-ink bg-paper text-ink transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none sm:w-[calc(33rem+var(--cut-r))] ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -78,11 +131,11 @@ export function CartDrawer() {
           </h2>
           <div className="flex items-stretch">
             {stage === 'checkout' && (
-              <button onClick={() => setStage('bag')} aria-label="Back to bag" className={HEAD_CELL}>
+              <button onClick={() => stepBack(1, { otherwise: { bag: 'bag' } })} aria-label="Back to bag" className={HEAD_CELL}>
                 Back
               </button>
             )}
-            <button onClick={handleClose} aria-label="Close bag" className={HEAD_CELL}>
+            <button onClick={close} aria-label="Close bag" className={HEAD_CELL}>
               Close
             </button>
           </div>
@@ -96,18 +149,20 @@ export function CartDrawer() {
             setQty={setQty}
             setSize={setSize}
             removeItem={removeItem}
-            onCheckout={() => setStage('checkout')}
-            onLeave={handleClose}
+            onCheckout={() => goTo({ bag: 'checkout', base: currentEntry().base })}
+            onLeave={close}
           />
         )}
         {stage === 'checkout' && (
           <CheckoutStage
             items={items}
             subtotal={subtotal}
-            onPlaced={() => { clear(); setStage('done') }}
+            typed={typed}
+            live={wanted === 'checkout'}
+            onPlaced={onPlaced}
           />
         )}
-        {stage === 'done' && <DoneStage onClose={handleClose} />}
+        {stage === 'done' && <DoneStage order={shown.order} onClose={close} />}
       </aside>
     </div>
   )
@@ -127,18 +182,25 @@ interface BagStageProps {
 }
 
 function BagStage({ items, count, subtotal, setQty, setSize, removeItem, onCheckout, onLeave }: BagStageProps) {
-  const listRef = useRef<HTMLUListElement>(null)
+  const headRef = useRef<HTMLElement | null>(null)
   // Sizing or removing a line takes the pressed control away with it. Focus goes
-  // to the list, not to nowhere.
-  const keepFocus = () => requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }))
+  // to the list, or to what is said in its place when that was the last one.
+  const keepFocus = () => requestAnimationFrame(() => headRef.current?.focus({ preventScroll: true }))
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col justify-between">
-        <p className={`px-4 pt-10 text-[clamp(2.8rem,13vw,4.6rem)] leading-[0.88] tracking-[-0.035em] [font-stretch:112%] sm:px-6 ${TITLE}`}>
-          Nothing<br />in here<br />yet.
-        </p>
-        <button onClick={onLeave} className={SLAB}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-[min(2.5rem,6svh)] sm:px-6">
+          <p
+            ref={el => { headRef.current = el }}
+            data-stage-head
+            tabIndex={-1}
+            className={`text-[min(clamp(2.8rem,13vw,4.6rem),16svh)] leading-[0.88] tracking-[-0.035em] [font-stretch:112%] ${TITLE}`}
+          >
+            Nothing<br />in here<br />yet.
+          </p>
+        </div>
+        <button onClick={onLeave} className={`${SLAB} shrink-0`}>
           <span className={`add-word gauge text-[1.3rem] ${TITLE}`}>Keep looking</span>
         </button>
       </div>
@@ -150,7 +212,7 @@ function BagStage({ items, count, subtotal, setQty, setSize, removeItem, onCheck
 
   return (
     <>
-      <ul ref={listRef} tabIndex={-1} aria-label="Pieces in the bag" className="flex-1 overflow-y-auto outline-none">
+      <ul ref={el => { headRef.current = el }} data-stage-head tabIndex={-1} aria-label="Pieces in the bag" className="min-h-0 flex-1 overflow-y-auto outline-none">
         {items.map(item => {
           const key = lineKey(item)
           return (
@@ -320,21 +382,32 @@ const GROUPS: { legend: string; note?: string; fields: FieldSpec[] }[] = [
 interface CheckoutStageProps {
   items: CartItem[]
   subtotal: number
+  typed: MutableRefObject<Typed>
+  /** False once the visitor has gone back or closed the panel. */
+  live: boolean
   onPlaced: () => void
 }
 
-function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
+function CheckoutStage({ items, subtotal, typed, live, onPlaced }: CheckoutStageProps) {
   const [submitting, setSubmitting] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const headRef = useRef<HTMLParagraphElement>(null)
   const currency = items[0]?.currency ?? '£'
   const count = items.reduce((n, i) => n + i.qty, 0)
   const wrong = Object.keys(errors).length
   const pieces = `${count} ${count === 1 ? 'piece' : 'pieces'}`
   const fix = `${wrong} ${wrong === 1 ? 'field needs' : 'fields need'}`
 
-  // The Checkout button that was pressed is gone; focus moves to the new step.
-  useEffect(() => { headRef.current?.focus({ preventScroll: true }) }, [])
+  // No backend. A brief delay reads as processing, and leaving calls it off:
+  // nobody who has walked away from the till has bought anything.
+  useEffect(() => {
+    if (!submitting) return
+    if (!live) {
+      setSubmitting(false)
+      return
+    }
+    const id = window.setTimeout(onPlaced, 900)
+    return () => window.clearTimeout(id)
+  }, [submitting, live, onPlaced])
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -357,11 +430,10 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
       return
     }
     setSubmitting(true)
-    // No backend. A brief delay reads as processing.
-    window.setTimeout(() => { setSubmitting(false); onPlaced() }, 900)
   }
 
-  const clearError = (name: string) => {
+  const onType = (name: string, value: string) => {
+    typed.current[name] = value
     if (!errors[name]) return
     const { [name]: _gone, ...rest } = errors
     setErrors(rest)
@@ -377,7 +449,7 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
 
         {/* Said plainly, because a card form that looks real and takes nothing
             is worse than one that admits what it is. */}
-        <p ref={headRef} tabIndex={-1} className="border-b border-ink bg-fog px-4 py-3.5 text-[0.95rem] leading-snug outline-none sm:px-6">
+        <p data-stage-head tabIndex={-1} className="border-b border-ink bg-fog px-4 py-3.5 text-[0.95rem] leading-snug outline-none sm:px-6">
           Demonstration checkout: no card is charged and no details are sent anywhere.
         </p>
 
@@ -385,11 +457,11 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
           <fieldset key={g.legend} className="min-w-0 shrink-0">
             <legend className={`float-left w-full px-4 pb-2.5 pt-5 text-[1.3rem] leading-none [font-stretch:70%] sm:px-6 ${TITLE}`}>
               {g.legend}
-              {g.note && <span className="ml-3 text-[0.92rem] font-normal normal-case tracking-normal text-mute [font-stretch:100%]">{g.note}</span>}
+              {g.note && <span className="ml-3 text-[0.92rem] font-normal normal-case tracking-normal text-mute [font-stretch:100%] [word-spacing:normal]">{g.note}</span>}
             </legend>
             <div className="clear-both grid grid-cols-2 gap-px border-y border-ink bg-ink">
               {g.fields.map(f => (
-                <Field key={f.name} spec={f} error={errors[f.name]} onChange={() => clearError(f.name)} />
+                <Field key={f.name} spec={f} initial={typed.current[f.name]} error={errors[f.name]} onType={v => onType(f.name, v)} />
               ))}
             </div>
           </fieldset>
@@ -421,7 +493,15 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
   )
 }
 
-function Field({ spec, error, onChange }: { spec: FieldSpec; error?: string; onChange: () => void }) {
+interface FieldProps {
+  spec: FieldSpec
+  /** What was typed here last time. */
+  initial?: string
+  error?: string
+  onType: (value: string) => void
+}
+
+function Field({ spec, initial, error, onType }: FieldProps) {
   const { name, label, half, type = 'text', autoComplete, inputMode, placeholder } = spec
   const errorId = `${name}-error`
   return (
@@ -436,10 +516,11 @@ function Field({ spec, error, onChange }: { spec: FieldSpec; error?: string; onC
         autoComplete={autoComplete}
         inputMode={inputMode}
         placeholder={placeholder}
+        defaultValue={initial}
         required
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        onChange={onChange}
+        onChange={e => onType(e.target.value)}
         className="mt-0.5 h-8 w-full bg-transparent text-[1.12rem] font-medium text-ink outline-none placeholder:font-normal placeholder:text-mute"
       />
     </label>
@@ -448,28 +529,27 @@ function Field({ spec, error, onChange }: { spec: FieldSpec; error?: string; onC
 
 // ── Confirmation ─────────────────────────────────────────────────────────────
 
-function DoneStage({ onClose }: { onClose: () => void }) {
-  const [ref] = useState(() => (Math.floor(Math.random() * 9000) + 1000).toString())
-  const headRef = useRef<HTMLParagraphElement>(null)
-  useEffect(() => { headRef.current?.focus({ preventScroll: true }) }, [])
+function DoneStage({ order, onClose }: { order?: string; onClose: () => void }) {
   return (
-    <div className="flex flex-1 flex-col justify-between bg-accent-deep text-white">
-      <div className="px-4 pt-10 sm:px-6">
+    <div className="flex min-h-0 flex-1 flex-col bg-accent-deep text-white">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-[min(2.5rem,6svh)] sm:px-6">
         <p
-          ref={headRef}
+          data-stage-head
           tabIndex={-1}
-          className={`type-opens text-[clamp(3.4rem,17vw,6.4rem)] leading-[0.84] tracking-[-0.04em] outline-none ${TITLE}`}
+          className={`type-opens text-[min(clamp(3.4rem,17vw,6.4rem),16svh)] leading-[0.84] tracking-[-0.04em] outline-none ${TITLE}`}
         >
           Thank<br />you.
         </p>
-        <p className="mt-7 max-w-[24rem] text-[1.1rem] leading-relaxed">
-          Order <span className="font-mono text-[1rem]">BDG-{ref}</span> is placed. This was a
-          demonstration, so nothing was charged and no email is on its way.
+        <p className="mt-[min(1.75rem,4svh)] max-w-[26rem] text-[1.1rem] leading-relaxed">
+          {order
+            ? <>Order <span className="font-mono text-[1rem]">BDG-{order}</span> is placed.</>
+            : 'Your order is placed.'}{' '}
+          This was a demonstration, so nothing was charged and no email is on its way.
         </p>
       </div>
       <button
         onClick={onClose}
-        className="gauge-host ring-in flex h-[4.5rem] w-full items-center bg-paper px-4 text-left text-ink transition-colors duration-150 hover:bg-ink hover:text-paper sm:px-6"
+        className="gauge-host ring-in flex h-[4.5rem] w-full shrink-0 items-center bg-paper px-4 text-left text-ink transition-colors duration-150 hover:bg-ink hover:text-paper sm:px-6"
         style={{ '--focus': '#3a56e0' } as React.CSSProperties}
       >
         <span className={`add-word gauge text-[1.4rem] ${TITLE}`}>Continue</span>

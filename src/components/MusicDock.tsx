@@ -11,6 +11,7 @@
 // The panel is ruled like the bag: ink head, two provider cells, hairlines.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCart } from '../cart/CartContext'
 import { embedHeight, parseMusicLink, type MusicLink, type MusicProvider } from '../music/links'
 import { useMusic } from '../music/MusicContext'
 import type { PlaylistRow, SessionStatus } from '../music/types'
@@ -38,12 +39,13 @@ function soundControl(): HTMLButtonElement | undefined {
     .find((b) => b.getClientRects().length > 0)
 }
 
-/** What is playing, in words, and whether it is moving. */
+/** What is on, in words, and whether it is playing. A provider's own player does
+ *  not tell this page when it starts or stops, so nothing is claimed for one. */
 function useSoundState() {
   const { nowPlaying: np, embed } = useMusic()
   return {
     text: np ? `${np.title}, ${np.artist}` : embed ? linkLabel(embed) : null,
-    playing: np ? np.playing : Boolean(embed),
+    playing: np?.playing ?? false,
   }
 }
 
@@ -87,8 +89,8 @@ export function SoundCell() {
   )
 }
 
-/** The control as the last ruled row of a page, on phones. `pad` is the page's own side margin. */
-export function SoundRow({ pad = 'px-4 sm:px-6' }: { pad?: string }) {
+/** The control as the last ruled row of a page, on phones. */
+export function SoundRow() {
   const { open, setOpen } = useMusic()
   const { text, playing } = useSoundState()
   return (
@@ -97,7 +99,7 @@ export function SoundRow({ pad = 'px-4 sm:px-6' }: { pad?: string }) {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-controls="sound-panel"
-        className={`ring-in flex min-h-[3.5rem] min-w-0 flex-1 items-center justify-between gap-4 text-left text-paper transition-colors duration-150 hover:bg-white/10 ${pad}`}
+        className="gutter ring-in flex min-h-[3.5rem] min-w-0 flex-1 items-center justify-between gap-4 text-left text-paper transition-colors duration-150 hover:bg-white/10"
       >
         <span className="truncate text-[1rem] font-semibold">
           Sound{text && <span className="font-normal text-paper/80">, {text}</span>}
@@ -111,26 +113,27 @@ export function SoundRow({ pad = 'px-4 sm:px-6' }: { pad?: string }) {
 
 export function MusicDock() {
   const m = useMusic()
+  const { isOpen: bagOpen } = useCart()
   const dockRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const immersive = m.placement === 'immersive'
   const { text: playingText, playing } = useSoundState()
 
-  // From the bar, the panel hangs off its own cell: right edges in line, unless
-  // that would push it off the left of the screen. The CSS uses it from 768px.
+  // From the bar, the panel hangs off its own cell: right edges in line. The CSS
+  // uses it from 768px, and stops the panel short of the left of the screen.
+  // The cell moves when the view does, and the panel may still be open then.
   useLayoutEffect(() => {
     if (!m.open) return
     const place = () => {
       const cell = soundControl()?.getBoundingClientRect()
-      const width = panelRef.current?.offsetWidth ?? 0
       if (!cell) return
-      const right = Math.max(0, Math.min(window.innerWidth - cell.right, window.innerWidth - width))
+      const right = Math.max(0, window.innerWidth - cell.right)
       dockRef.current?.style.setProperty('--sound-right', `${right}px`)
     }
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [m.open])
+  }, [m.open, m.placement])
 
   // Closed ≠ unmounted: keep it out of the tab order and the a11y tree instead.
   useEffect(() => {
@@ -141,21 +144,23 @@ export function MusicDock() {
   }, [m.open])
 
   useEffect(() => {
-    if (!m.open) return
+    // One press closes one thing. The bag lies over this panel, so it goes first.
+    if (!m.open || bagOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
       m.setOpen(false)
       soundControl()?.focus({ preventScroll: true })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [m.open, m.setOpen])
+  }, [m.open, m.setOpen, bagOpen])
 
   return (
     <div
       ref={dockRef}
       className={`sound-dock pointer-events-none fixed z-[55] flex flex-col ${
-        immersive ? 'hangs left-0 items-start' : 'right-0 items-end'
+        immersive ? 'hangs items-start' : 'items-end'
       }`}
     >
       <section
@@ -262,11 +267,12 @@ function EmbedPlayer({ link, onStop }: { link: MusicLink; onStop: () => void }) 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <SectionLabel>Playing a {linkLabel(link)}</SectionLabel>
+        <SectionLabel>{linkLabel(link)}</SectionLabel>
         <button onClick={onStop} className={textButton}>
-          Stop
+          Remove<span className="sr-only"> the player</span>
         </button>
       </div>
+      <p className="mb-3 text-[0.95rem] leading-snug">Press play in the player below to start it.</p>
       <iframe
         title={`${PROVIDER_NAME[link.provider]} player`}
         src={link.embedUrl}
@@ -285,7 +291,7 @@ function EmbedPlayer({ link, onStop }: { link: MusicLink; onStop: () => void }) 
         }
       />
       <div className="mt-2 flex items-start justify-between gap-4">
-        <Note>Playing in {PROVIDER_NAME[link.provider]}’s own player. What you hear depends on your account there.</Note>
+        <Note>This is {PROVIDER_NAME[link.provider]}’s own player. What you hear depends on your account there.</Note>
         <a href={link.openUrl} target="_blank" rel="noopener noreferrer" className={`${textButton} shrink-0`}>
           Open
           <span className="sr-only"> in {PROVIDER_NAME[link.provider]}, new tab</span>
@@ -471,22 +477,22 @@ function HouseMix({ provider }: { provider: MusicProvider }) {
 }
 
 function PasteLink() {
-  const { tab, setTab, playLink } = useMusic()
+  const { tab, setTab, playLink, playsHere } = useMusic()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const pasted = parseMusicLink(value)
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        const link = parseMusicLink(value)
-        if (!link) {
+        if (!pasted) {
           setError('That isn’t a Spotify or Apple Music link.')
           return
         }
         setError(null)
         setValue('')
-        setTab(link.provider)
-        playLink(link)
+        setTab(pasted.provider)
+        playLink(pasted)
       }}
     >
       <label htmlFor="sound-link" className="block text-[1rem] font-bold leading-snug">
@@ -513,7 +519,7 @@ function PasteLink() {
           disabled={!value.trim()}
           className="bg-ink px-5 text-[1rem] font-bold text-paper transition-colors duration-150 hover:bg-accent-deep disabled:bg-fog disabled:text-mute"
         >
-          Play
+          {pasted && playsHere(pasted) ? 'Play' : 'Load'}
         </button>
       </div>
       {error && (
@@ -526,11 +532,11 @@ function PasteLink() {
 }
 
 function Recent() {
-  const { recent, embed, playLink } = useMusic()
+  const { recent, embed, playLink, playsHere } = useMusic()
   if (!recent || recent.embedUrl === embed?.embedUrl) return null
   return (
     <button onClick={() => playLink(recent)} className={`${textButton} text-left`}>
-      Play the last {linkLabel(recent)} again
+      {playsHere(recent) ? 'Play' : 'Load'} the last {linkLabel(recent)} again
     </button>
   )
 }

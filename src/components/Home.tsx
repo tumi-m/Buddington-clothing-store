@@ -213,7 +213,8 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             className="film-display absolute inset-x-0 z-[1] hidden uppercase md:block"
             style={{
               top: '44%',
-              fontSize: 'clamp(4rem, 9.6vw, 10rem)',
+              // The first word ends at 41vw and is 3.85em long, and has to start clear of a cutout.
+              fontSize: 'clamp(4rem, min(9.6vw, (41vw - var(--cut-l)) / 3.9), 10rem)',
               textShadow: '0 3px 28px rgba(11,13,18,0.45)',
             }}
           >
@@ -232,14 +233,14 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             rest of the copy sits below his chest, clear of the tee's wordmark. */}
         <p
           aria-hidden="true"
-          className="film-display absolute inset-x-0 top-0 z-[4] px-5 pt-4 uppercase leading-[0.86] sm:px-8 md:hidden"
+          className="film-display absolute inset-x-0 top-0 gutter z-[4] pt-4 uppercase leading-[0.86] md:hidden"
           style={{ fontSize: 'clamp(2.8rem, 16vw, 5rem)', textShadow: '0 3px 24px rgba(11,13,18,0.5)' }}
         >
           Stand<br />still.
         </p>
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-[26%] bg-gradient-to-b from-dark-bg/75 to-transparent md:hidden" />
 
-        <div className="absolute inset-x-0 bottom-0 z-[4] px-5 pb-6 sm:px-8 md:max-w-[34vw] md:pb-12 lg:px-10">
+        <div className="gutter absolute inset-x-0 bottom-0 z-[4] pb-6 md:max-w-[34vw] md:pb-12">
           <h1 className="sr-only md:hidden">Stand still.</h1>
           <p className="max-w-[26rem] text-[1.02rem] leading-relaxed text-paper/85">
             Clothes for the one person on the street who isn't in a hurry.
@@ -257,7 +258,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           The line is in a hurry too: scroll and it is squeezed, stop and it
           opens to its full width. Broken by hand so the squeeze never re-wraps. */}
       <Cut span={0.86} label="Everyone is late for something" className="flex items-center bg-paper text-ink">
-        <h2 className="rush-type film-display w-full px-5 py-16 uppercase sm:px-8 lg:px-10" aria-label="Everyone is late for something.">
+        <h2 className="rush-type film-display gutter w-full py-16 uppercase" aria-label="Everyone is late for something.">
           <span aria-hidden="true">Everyone is</span>
           <span aria-hidden="true">late for</span>
           <span aria-hidden="true">something.</span>
@@ -269,7 +270,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           one a way into the piece it is cut for, and the line under them. It
           follows type, never the wordmark, which would make a liar of it. */}
       <Cut span={1} label="Texture, not logo" className="flex flex-col bg-paper text-ink">
-        <div className="order-2 px-5 pb-10 pt-9 sm:px-8 md:pb-9 md:pt-8 lg:px-10">
+        <div className="gutter order-2 pb-10 pt-9 md:pb-9 md:pt-8">
           <h2 className="texture-type film-display film-tall uppercase" aria-label="Texture, not logo.">
             <Reveal as="span" variant="up" innerClassName="texture-line">
               <span>Texture, </span><span>not </span><span>logo.</span>
@@ -279,7 +280,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             Garments that speak in texture rather than logo, cut on the Cape Town to Tokyo axis.
           </p>
         </div>
-        <div className="order-1 grid min-h-[44svh] flex-1 grid-cols-3 bg-ink">
+        <div className="safe-x order-1 grid min-h-[44svh] flex-1 grid-cols-3 bg-ink">
           {CLOTHS.map((c, i) => (
             <button
               key={c.id}
@@ -301,7 +302,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
 
       {/* ── 4 · Amusement ──────────────────────────────────────────────── */}
       <Cut span={0.95} label="We are not that serious" className="grid items-center bg-accent-deep text-white md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="z-[1] px-5 pt-16 sm:px-8 md:py-16 md:pr-0 lg:pl-10">
+        <div className="gutter z-[1] pt-16 md:py-16 md:pr-0">
           <Reveal as="h2" variant="up" className="film-display whitespace-nowrap uppercase" style={{ fontSize: 'clamp(3rem, 7.2vw, 8rem)' }}>
             We're<br />not that<br />serious.
           </Reveal>
@@ -347,7 +348,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             <span>Everyone </span><span>kept </span><span>walking.</span>
           </h2>
           <p
-            className="film-display film-resolve absolute inset-x-0 bottom-0 z-[4] px-5 pb-12 uppercase text-accent-light sm:px-8 lg:px-10"
+            className="film-display film-resolve absolute inset-x-0 bottom-0 gutter z-[4] pb-12 uppercase text-accent-light"
             style={{ fontSize: 'clamp(2rem, 5.4vw, 5.2rem)' }}
           >
             You stopped.<br />So did the street.
@@ -368,7 +369,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           height={1082}
           className="handoff-plate"
         />
-        <h2 className="handoff-line film-display relative flex flex-wrap justify-between px-5 uppercase sm:flex-nowrap sm:px-8 lg:px-10">
+        <h2 className="handoff-line film-display gutter relative flex flex-wrap justify-between uppercase sm:flex-nowrap">
           <Reveal as="span" variant="up">Cape Town</Reveal>{' '}
           <Reveal as="span" variant="up" delay={110} className="ml-auto">to Tokyo</Reveal>
         </h2>
@@ -416,7 +417,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           The collection on one rail, every piece at the same scale. The one
           you reach for gets the room. */}
       <Cut span={1} label="Six pieces" className="flex flex-col bg-fog text-ink">
-        <div className="flex items-end justify-between gap-6 px-5 pt-14 sm:px-8 lg:px-10">
+        <div className="gutter flex items-end justify-between gap-6 pt-14">
           <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(3rem, 7.4vw, 8rem)' }}>
             Six pieces.
           </Reveal>
@@ -441,10 +442,10 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           Not an illustration of the experience: a frame out of it. */}
       <Cut span={1} label="Put it in a gale" className="flex flex-col justify-between bg-ink text-white">
         <GaleFilm />
-        <h2 className="film-display relative z-[1] px-5 pt-14 uppercase text-ink sm:px-8 lg:px-10" style={{ fontSize: 'clamp(2.35rem, max(7.4vw, min(11.4vw, 2.7rem)), 8rem)' }}>
+        <h2 className="film-display gutter relative z-[1] pt-14 uppercase text-ink" style={{ fontSize: 'clamp(2.35rem, max(7.4vw, min(11.4vw, 2.7rem)), 8rem)' }}>
           Put it in a gale<br />before you buy it.
         </h2>
-        <div className="relative z-[1] flex max-w-[34rem] flex-col items-start gap-5 bg-ink px-5 py-6 sm:ml-8 sm:px-6 lg:ml-10">
+        <div className="relative z-[1] flex max-w-[34rem] flex-col items-start gap-5 bg-ink px-5 py-6 sm:ml-[max(var(--gutter),var(--cut-l))] sm:px-6">
           <p className="text-[1.05rem] leading-relaxed text-white/90">
             Stand any piece in a field below Table Mountain, then set the weather yourself: sun,
             wind, rain, snow or hail.
@@ -459,7 +460,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
       <Cut span={1} label="Ghost" className="flex items-end bg-ink text-white">
         <div className="hide-wall" aria-hidden="true" />
         <div className="hide-jacket" aria-hidden="true"><div /></div>
-        <div className="relative z-[1] max-w-[44rem] bg-ink px-5 pb-8 pt-7 sm:px-8 lg:px-10">
+        <div className="gutter relative z-[1] max-w-[44rem] bg-ink pb-8 pt-7">
           <h2 className="film-display film-tall uppercase" style={{ fontSize: 'clamp(3.2rem, 8vw, 8.6rem)' }}>
             There is a jacket in this picture.
           </h2>
@@ -476,7 +477,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           after it: an ending that turns into a footer is not an ending. The
           small print and, on phones, the sound control sit on its own ground. */}
       <Cut span={1} label="Shop the collection" className="flex flex-col justify-between bg-accent-deep text-white">
-        <div className="px-5 pb-16 pt-16 sm:px-8 md:pt-20 lg:px-10">
+        <div className="gutter pb-16 pt-16 md:pt-20">
           <div className="final-type">
             <button
               onClick={() => onNavigate('shop')}
@@ -492,7 +493,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           </div>
         </div>
         <div>
-          <div className="grid gap-x-10 gap-y-2 px-5 pb-7 text-[0.95rem] leading-relaxed text-white sm:px-8 lg:grid-cols-[1fr_auto] lg:items-end lg:px-10 lg:pb-8">
+          <div className="gutter grid gap-x-10 gap-y-2 pb-7 text-[0.95rem] leading-relaxed text-white lg:grid-cols-[1fr_auto] lg:items-end lg:pb-8">
             <p className="max-w-[46rem]">
               The photographs are from the campaign and show pieces that are not for sale here. The
               six pieces are digital samples, rendered from their own sewing patterns.
@@ -501,7 +502,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
               A/W 41. Est. Cape Town MCMLXXXIV <span className="font-jp" lang="ja">バディントン</span>
             </p>
           </div>
-          <SoundRow pad="px-5 sm:px-8" />
+          <SoundRow />
         </div>
       </Cut>
     </div>

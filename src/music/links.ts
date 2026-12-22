@@ -126,10 +126,15 @@ function parseApple(input: string): MusicLink | null {
   }
 }
 
+const BARE_LINK = /^(open\.spotify\.com|(embed\.)?music\.apple\.com)\//i
+
 /** Parse a share link or Spotify URI. Returns null for anything else. */
 export function parseMusicLink(raw: string): MusicLink | null {
-  const input = raw.trim()
-  if (!input || input.length > 2048) return null
+  const text = raw.trim()
+  if (!text || text.length > 2048) return null
+  // Copied from an address bar, or typed as the placeholder shows it, a link has
+  // no scheme. Only for the hosts that are checked again below.
+  const input = BARE_LINK.test(text) ? `https://${text}` : text
   return parseSpotify(input) ?? parseApple(input)
 }
 

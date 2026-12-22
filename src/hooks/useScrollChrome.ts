@@ -10,7 +10,11 @@
 import { useEffect } from 'react'
 import type { RefObject } from 'react'
 
-export function useScrollChrome(ref: RefObject<HTMLElement>): void {
+/**
+ * `page` changes with every page shown. The field replaces the scroll container
+ * with a new one, and each page has its own length, so both are read afresh.
+ */
+export function useScrollChrome(ref: RefObject<HTMLElement>, page: number): void {
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -41,5 +45,5 @@ export function useScrollChrome(ref: RefObject<HTMLElement>): void {
       el.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
     }
-  }, [ref])
+  }, [ref, page])
 }

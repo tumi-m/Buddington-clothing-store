@@ -1,1 +1,3 @@
+# A missing build file is a 404, not the page. See netlify.toml.
+/assets/*  /404.html  404
 /*  /index.html  200

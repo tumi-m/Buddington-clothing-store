@@ -31,15 +31,17 @@ export interface MusicContextValue {
   setTab: (tab: MusicProvider) => void
   placement: DockPlacement
   setPlacement: (p: DockPlacement) => void
-  /** Link currently in the embed player, if that is what is playing. */
+  /** Link loaded in the embed player. That player starts itself, or not. */
   embed: MusicLink | null
-  /** Last link played, offered again after a reload. */
+  /** Last link used, offered again after a reload. */
   recent: MusicLink | null
   spotify: SpotifySession
   apple: AppleSession
   /** Track info from whichever connected account is the active source. */
   nowPlaying: (NowPlaying & { provider: MusicProvider }) | null
   playLink: (link: MusicLink) => void
+  /** Whether playLink will start this one here, or only load the provider's player. */
+  playsHere: (link: MusicLink) => boolean
   playSpotify: (uri: string) => void
   playApple: (queue: MusicKitWeb.QueueOptions) => void
   stopEmbed: () => void
@@ -124,17 +126,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     [pauseSpotify, applePlay],
   )
 
+  const playsHere = useCallback(
+    (link: MusicLink) =>
+      link.provider === 'spotify'
+        ? spotify.status === 'ready' && link.uri !== undefined
+        : apple.status === 'ready' && appleQueueFor(link) !== null,
+    [spotify.status, apple.status],
+  )
+
   const playLink = useCallback(
     (link: MusicLink) => {
       setRecent(link)
       // A connected account plays the link itself — full tracks, real controls.
-      if (link.provider === 'spotify' && spotify.status === 'ready' && link.uri) {
-        playSpotify(link.uri)
-        return
-      }
-      const queue = appleQueueFor(link)
-      if (link.provider === 'apple' && apple.status === 'ready' && queue) {
-        playApple(queue)
+      if (playsHere(link)) {
+        const queue = appleQueueFor(link)
+        if (link.uri) playSpotify(link.uri)
+        else if (queue) playApple(queue)
         return
       }
       pauseSpotify()
@@ -142,7 +149,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       setActive('embed')
       setEmbed(link)
     },
-    [spotify.status, apple.status, playSpotify, playApple, pauseSpotify, pauseApple],
+    [playsHere, playSpotify, playApple, pauseSpotify, pauseApple],
   )
 
   const stopEmbed = useCallback(() => {
@@ -170,9 +177,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const value = useMemo<MusicContextValue>(
     () => ({
       open, setOpen, tab, setTab, placement, setPlacement, embed, recent, spotify, apple,
-      nowPlaying, playLink, playSpotify, playApple, stopEmbed, togglePlayback, nextTrack,
+      nowPlaying, playLink, playsHere, playSpotify, playApple, stopEmbed, togglePlayback, nextTrack,
     }),
-    [open, setOpen, tab, placement, embed, recent, spotify, apple, nowPlaying, playLink,
+    [open, setOpen, tab, placement, embed, recent, spotify, apple, nowPlaying, playLink, playsHere,
       playSpotify, playApple, stopEmbed, togglePlayback, nextTrack],
   )
 

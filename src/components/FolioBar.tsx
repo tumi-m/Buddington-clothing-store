@@ -13,7 +13,7 @@ export function FolioBar({ section, tone = 'paper' }: FolioBarProps) {
   return (
     <aside
       aria-label={`${section}: about the pictures`}
-      className={`border-t px-4 py-5 sm:px-6 lg:px-10 ${
+      className={`gutter border-t py-5 ${
         tone === 'ink' ? 'border-white/25 bg-ink text-paper/75' : 'border-ink bg-paper text-mute'
       }`}
     >
