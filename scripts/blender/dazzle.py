@@ -32,7 +32,7 @@ for i, (px, py) in enumerate(pts):
     t = t + rng.uniform(-1.2, 1.2) * t * t
     q = np.where((t / pitch + rng.uniform()) % 1 < duty, 1.0, 0.0)
     if rng.random() < .16:
-        q[:] = rng.choice([0.0, 1.0])
+        rng.choice([0.0, 1.0])  # was a flat facet; a bald patch gives the outline away
     out[m] = q
 img = out.reshape(S, SS, S, SS).mean((1, 3))
 lo, hi = np.array([.055, .058, .066]), np.array([.90, .895, .875])

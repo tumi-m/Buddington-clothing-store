@@ -16,17 +16,23 @@
 .btn-on-dark:hover { background: #8ea0ff; font-stretch: 104%; }
 
 /* ── The line that is late ───────────────────────────────────────────────── */
-.film-display.rush-type { font-stretch: calc(116% - var(--sv, 0) * 52%); }
+/* On a phone it starts already narrow: tall letters fill a tall screen. */
+.film-display.rush-type { font-stretch: calc(78% - var(--sv, 0) * 16%); }
+@media (min-width: 768px) { .film-display.rush-type { font-stretch: calc(116% - var(--sv, 0) * 52%); } }
 .rush-type > span {
   display: block;
   white-space: nowrap;
-  font-size: clamp(2.6rem, 11.4vw, 13rem);
+  font-size: 16.6vw;
   line-height: 0.88;
 }
+@media (min-width: 768px) { .rush-type > span { font-size: clamp(2.6rem, 11.4vw, 13rem); } }
 
 /* The same family with the width let all the way in: for the lines that talk
    about cloth and cover rather than about the street. */
 .film-display.film-tall { font-stretch: 62%; letter-spacing: -0.025em; line-height: 0.84; }
+/* Sized to its longest word: the whole width of a phone, five columns of a desk. */
+.texture-type { font-size: min(25.5vw, 10rem); }
+@media (min-width: 768px) { .texture-type { font-size: clamp(4rem, 10.6vw, 12.5rem); } }
 
 /* ── Cloth ───────────────────────────────────────────────────────────────── */
 .cloth { --calm: 70%; --gale: 112%; }

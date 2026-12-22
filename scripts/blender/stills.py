@@ -31,11 +31,14 @@ SAMPLES = {
     'ghost-03': dict(weave='twill', outer='#ffffff', lining='#232427', tape='#101114', metal='#0c0c0e', rough=.8, sheen=.08, dazzle=True),
 }
 # Where the macro looks: point on the cloth (x, y, metres) and width of view.
-DETAIL = {
-    'obsidian-coat': (.085, 1.245, .24), 'void-jacket': (.10, 1.33, .24), 'dusk-trousers': (.09, .97, .24),
-    'ashford-blazer': (.085, 1.21, .24), 'monolith-knit': (.02, 1.36, .24), 'verge-overshirt': (.10, 1.27, .24),
-    'ghost-01': (.06, 1.30, .34), 'ghost-02': (.02, 1.30, .34), 'ghost-03': (.09, .92, .34),
+DETAIL = {  # x, y of a feature worth a close look, and how wide the frame is, in metres
+    'obsidian-coat': (.015, .93, .19), 'void-jacket': (-.165, 1.36, .24), 'dusk-trousers': (-.10, .965, .22),
+    'ashford-blazer': (.01, 1.09, .22), 'monolith-knit': (-.02, 1.44, .24), 'verge-overshirt': (-.13, 1.245, .22),
+    'ghost-01': (.0, 1.28, .34), 'ghost-02': (-.03, 1.36, .34), 'ghost-03': (.0, .86, .34),
 }
+
+# Dark cloth is metered for itself, as a photographer would, in stops.
+LIFT = {'obsidian-coat': .6, 'void-jacket': .4, 'monolith-knit': .5, 'dusk-trousers': .3}
 
 
 def lin(h):
@@ -108,15 +111,15 @@ def cloth(kind):
         over = (x.astype(int) + y.astype(int)) % 2
         plain = np.where(over == 0, np.abs(np.sin(x * np.pi)), np.abs(np.sin(y * np.pi))) ** .7
         crease = np.exp(-np.abs(noise(9, 21) - .5) * 26) + .6 * np.exp(-np.abs(noise(23, 22) - .5) * 22)
-        h = .40 * plain + .34 * (1 - np.clip(crease, 0, 1)) + .2 * a + .06 * c
-        return h, .88 + .10 * plain + .20 * np.clip(crease, 0, 1) + .16 * (b - .5)
+        h = .52 * plain + .10 * (1 - np.clip(crease, 0, 1)) + .26 * a + .08 * c
+        return h, .90 + .12 * plain + .05 * np.clip(crease, 0, 1) + .20 * (a - .5) + .14 * (b - .5)
     if kind == 'shell':
         x, y = u * 220, v * 220
         over = (x.astype(int) + y.astype(int)) % 2
         plain = np.where(over == 0, np.abs(np.sin(x * np.pi)), np.abs(np.sin(y * np.pi)))
         rip = np.maximum(np.cos(u * 40 * T), np.cos(v * 40 * T)); rip = np.clip((rip - .90) * 10, 0, 1)
-        h = .22 * plain + .42 * rip + .30 * a + .10 * b
-        return h, .92 + .06 * plain + .16 * rip
+        h = .34 * plain + .15 * rip + .22 * a + .08 * b
+        return h, .93 + .06 * plain + .07 * rip
     d = (u * 118 + v * 118) % 1                                   # twill
     rib = np.sin(np.pi * d) ** .8
     seg = .5 + .5 * np.sin((u * 118 * 2 - v * 118) * T)
@@ -125,14 +128,21 @@ def cloth(kind):
     return h, .82 + .20 * rib + .12 * f + .14 * (b - .5)
 
 
-def image(name, arr, data=True):
-    im = bpy.data.images.new(name, arr.shape[1], arr.shape[0], float_buffer=True)
-    im.colorspace_settings.name = 'Non-Color' if data else 'sRGB'
-    px = np.ones((*arr.shape[:2], 4), np.float32)
-    px[..., :3] = arr[..., None] if arr.ndim == 2 else arr
-    im.pixels.foreach_set(px[::-1].ravel() if False else px.ravel())
-    im.pack() if False else None
+def image(name, arr, tmp):
+    """Through a file, so every material shares one small copy of it."""
+    path = os.path.abspath(os.path.join(tmp, f'.{os.getpid()}-{name}.png'))
+    arr = np.clip(arr, 0, 1)[::-1]
+    if arr.ndim == 2:
+        Image.fromarray((arr * 65535).astype(np.uint16)).save(path)
+    else:
+        Image.fromarray((arr * 255 + .5).astype(np.uint8)).save(path)
+    im = bpy.data.images.load(path)
+    im.colorspace_settings.name = 'Non-Color'
+    TEMP.append(path)
     return im
+
+
+TEMP = []
 
 
 # ── Scene ───────────────────────────────────────────────────────────────────
@@ -164,8 +174,8 @@ class Nodes:
         return self.math('SUBTRACT', 1.0, self('MapRange', i0=self.math('ABSOLUTE', self.math('SUBTRACT', d, at)), i1=w * .5, i2=w * 1.5, i3=0.0, i4=1.0).outputs[0])
 
 
-def materials(s, me, height, tone):
-    hi, to = image('height', height.astype(np.float32)), image('tone', (tone * .5).astype(np.float32))
+def materials(s, me, tmp, height, tone):
+    hi, to = image('height', height, tmp), image('tone', tone * .5, tmp)
     dz = None
     if s.get('dazzle'):
         dz = bpy.data.images.load(os.path.abspath(os.path.join(PUB, 'world', 'dazzle.webp')))
@@ -178,7 +188,7 @@ def materials(s, me, height, tone):
         g.text((256, 126), 'A/W 41', 255, ImageFont.truetype(font, 26), anchor='mm')
     m = np.asarray(pic)[::-1, :, None] / 255
     lab = lab * (1 - m) + lin('#0b0d12') * m
-    li = image('label', lab.astype(np.float32))
+    li = image('label', lab, tmp)
 
     keys = ['outer', 'trim', 'outer', 'rib', 'tape', 'lining', 'metal', 'label']
     for k, key in enumerate(keys):
@@ -243,6 +253,13 @@ def main():
     s = SAMPLES[name]
     d = np.load(src)
     x, f, kind, uv = d['x'], d['f'], d['kind'].astype(int), d['uv']
+    # Shell, edge and lining share borders but not vertices. Welded, the edge turns
+    # as one rolled piece; loose, smoothing pulls the borders apart into teeth.
+    first, weld = np.unique(np.round(x * 2e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)[1:]
+    corner, f = f, weld.ravel()[f]
+    ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
+    corner, f = corner[ok], f[ok]
+    x = x[first]
     B = np.stack([x[:, 0], -x[:, 2], x[:, 1]], 1)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -251,13 +268,14 @@ def main():
     ob = bpy.data.objects.new('g', me); sc.collection.objects.link(ob)
     me.polygons.foreach_set('use_smooth', [True] * len(f))
     lay = me.uv_layers.new(name='uv')
-    li = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', li)
+    li = corner.ravel()
     lay.data.foreach_set('uv', uv[li].astype(np.float32).ravel())
     for key in ('seam', 'hem'):
-        at = me.attributes.new(key, 'FLOAT', 'POINT'); at.data.foreach_set('value', d[key].astype(np.float32))
-    materials(s, me, *cloth(s['weave']))
-    me.polygons.foreach_set('material_index', kind[f[:, 0]].tolist())
-    sub = ob.modifiers.new('s', 'SUBSURF'); sub.levels = sub.render_levels = 1; sub.uv_smooth = 'NONE'; sub.boundary_smooth = 'PRESERVE_CORNERS'
+        at = me.attributes.new(key, 'FLOAT', 'CORNER'); at.data.foreach_set('value', d[key][li].astype(np.float32))
+    materials(s, me, out, *cloth(s['weave']))
+    me.polygons.foreach_set('material_index', kind[corner[:, 0]].tolist())
+    sub = ob.modifiers.new('s', 'SUBSURF'); sub.levels = sub.render_levels = 2; sub.uv_smooth = 'NONE'; sub.boundary_smooth = 'PRESERVE_CORNERS'
+    sub.use_limit_surface = False  # the limit surface costs 3.5 GB here and looks the same
 
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam
     rig = bpy.data.objects.new('rig', None); sc.collection.objects.link(rig)
@@ -270,7 +288,7 @@ def main():
     bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (.86, .89, .94, 1); bg.inputs[1].default_value = .42
 
     r = sc.render; r.engine = 'CYCLES'
-    sc.cycles.samples = spp; sc.cycles.use_denoising = True; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .02
+    sc.cycles.samples = spp; sc.cycles.use_denoising = True; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .035
     sc.cycles.max_bounces = 5; sc.cycles.diffuse_bounces = 3; sc.cycles.transparent_max_bounces = 2
     r.use_persistent_data = True; r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, pct
     r.threads_mode = 'FIXED'; r.threads = int(os.environ.get('THREADS', '4'))
@@ -288,10 +306,12 @@ def main():
             dist = wide * 100 / 36
             aim(cam, (px + dist * .20, -z - dist * .96, py + dist * .10), (px, -z, py))
             c.dof.use_dof = True; c.dof.focus_distance = dist; c.dof.aperture_fstop = 5.6
-            rig.rotation_euler = (0, 0, 0); r.film_transparent = False
+            rig.rotation_euler = (0, 0, 0); r.film_transparent = True
+            sc.view_settings.exposure = .35 + LIFT.get(name, 0)
         else:
             c.type = 'PERSP'; c.sensor_fit = 'VERTICAL'; c.sensor_height = 24; c.dof.use_dof = False
             D = 5.2; c.lens = 24 * D / (H / PXM)
+            sc.view_settings.exposure = .35
             t = dict(front=.10, back=np.pi - .10, side=-1.12)[view]
             aim(cam, (np.sin(t) * D, -np.cos(t) * D, mid + .10), (0, 0, mid))
             rig.rotation_euler = (0, 0, t); r.film_transparent = True
@@ -299,7 +319,8 @@ def main():
         bpy.ops.render.render(write_still=True)
         im = Image.open(tmp)
         if view == 'detail':
-            im.convert('RGB').save(f'{out}/{name}-detail.webp', quality=84, method=6)
+            fog = Image.new('RGBA', im.size, '#e6e8ec'); fog.alpha_composite(im.convert('RGBA'))
+            fog.convert('RGB').save(f'{out}/{name}-detail.webp', quality=84, method=6)
         else:
             im.save(f'{out}/{name}-{view}.webp', quality=88, alpha_quality=95, method=6)
             if view == 'front':
@@ -308,6 +329,8 @@ def main():
                 im.crop((int(cx - h * .4), int(cy - h * .5), int(cx + h * .4), int(cy + h * .5))).resize((192, 240), Image.LANCZOS).save(f'{out}/{name}-thumb.webp', quality=86)
         os.remove(tmp)
         print(name, view, flush=True)
+    for path in TEMP:
+        os.remove(path)
 
 
 main()

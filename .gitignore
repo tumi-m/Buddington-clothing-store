@@ -10,3 +10,7 @@ Thumbs.db
 
 # scroll-craft verification output
 scrollcraft/lab/
+
+# Python bytecode
+__pycache__/
+*.pyc

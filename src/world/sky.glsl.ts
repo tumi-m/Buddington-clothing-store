@@ -24,10 +24,16 @@ export const SKY_GLSL = /* glsl */ `
     for (int i = 0; i < CLOUD_OCTAVES; i++) { s += a * vnoise(p); p = m * p + 3.7; a *= 0.5; }
     return s;
   }
+  // Broken cloud is billows inside masses: the large shape decides where it
+  // is, folded noise gives it lumps, and only the edges are pulled by the wind.
   float cloudField(vec2 p, float drift) {
     vec2 q = p + vec2(-drift, drift * 0.25);
-    vec2 warp = vec2(fbm(q * 0.7 + 4.1), fbm(q * 0.7 + 9.3)) - 0.5;
-    return fbm(q * vec2(0.92, 1.05) + warp * 1.5);
+    float mass = vnoise(q * 0.55 + 2.3) * 0.62 + vnoise(q * 1.23 + 7.1) * 0.38;
+    float a = 0.5, s = 0.0;
+    vec2 r = q * 1.9 + 0.55 * (vec2(vnoise(q * 1.7 + 4.1), vnoise(q * 1.7 + 9.3)) - 0.5);
+    mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+    for (int i = 0; i < CLOUD_OCTAVES; i++) { s += a * (1.0 - abs(2.0 * vnoise(r) - 1.0)); r = m * r + 3.7; a *= 0.52; }
+    return mass * 0.62 + s * 0.40;
   }
   vec3 clearSky(vec3 d) {
     float h = max(d.y, 0.0);
@@ -55,11 +61,11 @@ export const SKY_GLSL = /* glsl */ `
     if (d.y > 0.004) {
       vec2 p = d.xz / (d.y + 0.15) * 0.92;
       float n = cloudField(p, drift);
-      float edge = mix(0.72, 0.20, uCloud);
+      float edge = mix(0.70, 0.16, uCloud);
       float a = smoothstep(edge, edge + mix(0.20, 0.32, uCloud), n);
       vec2 toward = normalize(uSunDir.xz) * 0.16;
       float thick = cloudField(p + toward, drift);
-      float lit = clamp(0.52 + (n - thick) * 2.6 - a * 0.22, 0.0, 1.0);
+      float lit = clamp(0.60 + (n - thick) * 2.1 - (n - 0.5) * 1.5 * uCloud, 0.0, 1.0);
       float near = pow(max(dot(d, uSunDir), 0.0), 7.0);
       vec3 col = mix(uCloudDark, uCloudLit, lit);
       col += uSun * uSunPower * near * (1.0 - a * 0.75) * 0.16 * (1.0 - 0.8 * uCloud * uCloud);

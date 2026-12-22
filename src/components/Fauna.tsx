@@ -20,8 +20,8 @@ const HIPPOS: Placed[] = [
 ]
 
 const CATTLE: Placed[] = [
-  { node: 'nguni_graze', at: [4.3, -11.4], turn: 2.9, size: 1, hide: 'a' },
-  { node: 'nguni_stand', at: [6.9, -13.3], turn: 0.5, size: 1.04, hide: 'b' },
+  { node: 'nguni_graze', at: [3.3, -9.7], turn: 2.8, size: 1, hide: 'a' },
+  { node: 'nguni_stand', at: [5.6, -11.4], turn: 0.5, size: 1.04, hide: 'b' },
   { node: 'nguni_graze', at: [11.5, -12.2], turn: 0.2, size: 0.95, hide: 'c' },
   { node: 'nguni_stand', at: [-14, 1.5], turn: 5.6, size: 1, hide: 'c' },
 ]

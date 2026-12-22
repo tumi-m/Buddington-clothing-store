@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import type { MutableRefObject } from 'react'
 import { ClothMesh } from './ClothMesh'
 import { Fan } from './Fan'
-import { FlightRig, restDistance, REST_TARGET } from './FlightRig'
+import { FlightRig, restDistance, restTarget } from './FlightRig'
 import { Nature } from './Nature'
 import { SkyDome } from './SkyDome'
 import { WeatherParticles } from './WeatherParticles'
@@ -68,8 +68,9 @@ export function Scene(p: SceneProps) {
     if (lamp.current) lamp.current.intensity = live.lamp * 34
   }, 0)
 
-  const target = useMemo(() => new THREE.Vector3(...REST_TARGET), [])
-  const reach = restDistance(size.width / size.height)
+  const aspect = size.width / size.height
+  const target = useMemo(() => new THREE.Vector3(...restTarget(aspect)), [aspect])
+  const reach = restDistance(aspect)
   const map = p.quality === 'high' ? 2048 : 1024
 
   return (

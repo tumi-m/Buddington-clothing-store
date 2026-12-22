@@ -137,13 +137,15 @@ export function WeatherParticles({ quality }: { quality: 'high' | 'low' }) {
           at = vec3(land.x + out_.x * min(u, T1 + T2), max(y, 0.) + .012, land.y + out_.y * min(u, T1 + T2));
         }
         float d = distance(at, cameraPosition);
-        float size = max(mix(.004, .0095, aSeed.w), d * uPx * .8);
+        bool falling = length(streak) > 0.;
+        // Falling stones smear thin; a stone passing the lens is a blur, not a grain.
+        float size = max(mix(.004, .0095, aSeed.w) * (falling ? .62 : 1.) * min(1., .35 + d * .24), d * uPx * .8);
         vec4 a = viewMatrix * vec4(at, 1.), b = viewMatrix * vec4(at - streak, 1.);
         vec2 dir = normalize(a.xy - b.xy + vec2(1e-5, -1e-5));
         vec4 v = mix(b, a, position.y);
         v.xy += vec2(-dir.y, dir.x) * position.x * size + dir * (position.y * 2. - 1.) * size;
         vQ = vec2(position.x, position.y * 2. - 1.);
-        vA = uAmount * smoothstep(.3, .9, d) * (length(streak) > 0. ? .42 : .95);
+        vA = uAmount * (falling ? smoothstep(.8, 2.9, d) * .40 : smoothstep(.3, .9, d) * .95);
         gl_Position = projectionMatrix * v;
       }`, `${LIT} void main() {
         float l = length(vQ); float a = smoothstep(1., .55, l);

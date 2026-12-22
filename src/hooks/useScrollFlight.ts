@@ -9,6 +9,7 @@
 // entirely and lands on the resting frame.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { clock } from '../world/clock'
 import type { MutableRefObject } from 'react'
 
 const FLIGHT_VH = 5          // virtual scroll length ≈ 5 viewport-heights (one per chapter)
@@ -166,6 +167,7 @@ export function useScrollFlight(active: boolean): ScrollFlight {
       const dt = Math.min(0.1, (now - lastTick) / 1000)
       lastTick = now
       progress.current += (target.current - progress.current) * (1 - Math.exp(-damp.current * dt))
+      if (clock.at !== undefined) target.current = progress.current = clock.at
       const c = Math.min(CHAPTER_COUNT - 1, Math.floor(progress.current * CHAPTER_COUNT))
       if (c !== lastChapter) {
         lastChapter = c

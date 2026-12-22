@@ -290,7 +290,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           count the yarn, each one a way into the piece it is cut for. */}
       <Cut span={1} label="Texture, not logo" className="grid grid-cols-[minmax(0,1fr)] bg-paper text-ink md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="flex flex-col justify-between gap-10 px-5 py-14 sm:px-8 md:py-16 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display film-tall uppercase" style={{ fontSize: 'clamp(4.6rem, 12.4vw, 14rem)' }}>
+          <Reveal as="h2" variant="up" className="film-display film-tall texture-type uppercase">
             Texture,<br />not<br />logo.
           </Reveal>
           <Reveal as="p" variant="up" delay={70} className="max-w-[30rem] text-[1.05rem] leading-relaxed text-mute">

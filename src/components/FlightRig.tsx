@@ -19,7 +19,11 @@ interface FlightRigProps {
 
 export const FLIGHT_CHAPTERS = 5
 export const REST_FOV = 30
-export const REST_TARGET: [number, number, number] = [0.1, 0.86, 0]
+/** A little right of the garment where there is room for the machine beside it;
+ *  on the garment itself where there is not. */
+export function restTarget(aspect: number): [number, number, number] {
+  return [aspect > 1 ? 0.1 : 0.02, 0.86, 0]
+}
 const REST_ANGLE = 0.075 // radians to the right of dead ahead
 const LINGER = 0.34
 
@@ -31,7 +35,7 @@ export function restDistance(aspect: number): number {
 
 export function restPosition(aspect: number): THREE.Vector3 {
   const d = restDistance(aspect)
-  return new THREE.Vector3(REST_TARGET[0] + Math.sin(REST_ANGLE) * d, 1.2, Math.cos(REST_ANGLE) * d)
+  return new THREE.Vector3(restTarget(aspect)[0] + Math.sin(REST_ANGLE) * d, 1.2, Math.cos(REST_ANGLE) * d)
 }
 
 /** Settle in the middle of each chapter without ever running backwards. */
@@ -56,7 +60,7 @@ export function FlightRig({ progress, enabled }: FlightRigProps) {
         V(-6.5, 7.6, 21), V(-9.6, 4.4, 9.5), V(-6.2, 1.15, 5.6), V(-1.9, 0.40, 4.3), V(3.15, 1.32, 1.75), restPosition(aspect),
       ]),
       to: curve([
-        V(-10, 15.5, -52), V(-9, 2.2, -30), V(-3.4, 0.5, -8), V(-0.1, 0.72, -0.3), V(0.35, 1.12, -0.15), V(...REST_TARGET),
+        V(-10, 15.5, -52), V(-9, 2.2, -30), V(-3.4, 0.5, -8), V(-0.1, 0.72, -0.3), V(0.35, 1.12, -0.15), V(...restTarget(aspect)),
       ]),
       fov: [46, 42, 40, 38, 36, REST_FOV],
     }

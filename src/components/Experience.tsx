@@ -84,7 +84,9 @@ export default function Experience({ garment, onGarmentChange, onNavigate, onExi
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"][aria-hidden="false"], .xp-info')) onExit()
+      // Escape closes whatever is open on top first; only then does it leave.
+      const covered = document.querySelector('[aria-hidden="false"] > [role="dialog"], .sound-panel.is-open, .xp-info')
+      if (e.key === 'Escape' && !e.defaultPrevented && !covered) onExit()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
