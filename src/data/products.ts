@@ -2,12 +2,11 @@
 // Product model and seed data for the storefront: the single source of truth
 // for the editorial screens and the bag.
 //
-// Each piece has two kinds of picture, and they are never confused on a page:
-//   renders  - digital samples rendered from the garment's own 3D pattern.
-//              Transparent WebP, 1200x1500, at public/renders/<id>-<view>.webp
-//              (the detail is an opaque cloth close-up).
-//   campaign - the brand's photographs, web weight, cropped in public/film/.
-// The site captions the samples as digital samples once per page.
+// A piece is only ever pictured by its own renders: digital samples made from
+// the garment's 3D pattern. Transparent WebP, 1200x1500, at
+// public/renders/<id>-<view>.webp (the detail is an opaque cloth close-up).
+// The site captions them as digital samples once per page. The campaign
+// photographs show other clothes, so they live on the home page and not here.
 
 export type ProductCategory = 'outerwear' | 'tailoring' | 'knitwear' | 'trousers'
 
@@ -16,13 +15,6 @@ export interface ProductRenders {
   back: string
   side: string
   detail: string
-}
-
-export interface CampaignPhoto {
-  src: string
-  alt: string
-  /** CSS object-position, for cells that crop the photograph. */
-  position: string
 }
 
 /** Flat ground a piece is shown on. Dark cloth needs light, pale cloth needs ink. */
@@ -47,10 +39,7 @@ export interface Product {
   colorway: string
   /** Short editorial line. */
   description: string
-  /** Web-weight photograph. The 3D overlay reads this one. */
-  image?: string
   renders: ProductRenders
-  campaign: CampaignPhoto
   ground: Ground
   /**
    * How far the front sample may be enlarged before the garment meets the edge
@@ -97,13 +86,7 @@ export const PRODUCTS: Product[] = [
     badge: 'NEW',
     colorway: 'Obsidian / Black',
     description: 'Weighted wool melton, blind-stitched hem. A coat that carries its own quiet mass.',
-    image: '/film/campaign-street.webp',
     renders: rendersFor('obsidian-coat'),
-    campaign: {
-      src: '/film/campaign-street.webp',
-      alt: 'A man in a white Buddington tee stands still on a wet night street while traffic blurs past.',
-      position: '50% 40%',
-    },
     ground: 'fog',
     zoom: 1.00,
     spec: [
@@ -123,13 +106,7 @@ export const PRODUCTS: Product[] = [
     category: 'outerwear',
     colorway: 'Soot / Char',
     description: 'Technical shell with taped seams and a dropped shoulder line.',
-    image: '/film/campaign-crowd.webp',
     renders: rendersFor('void-jacket'),
-    campaign: {
-      src: '/film/campaign-crowd.webp',
-      alt: 'The same man in a white hoodie with the iridescent wordmark, still, while a crowd walks at him.',
-      position: '50% 30%',
-    },
     ground: 'paper',
     zoom: 1.34,
     spec: [
@@ -148,13 +125,7 @@ export const PRODUCTS: Product[] = [
     badge: 'LAST PIECE',
     colorway: 'Dusk / Olive-black',
     description: 'High-rise, tapered leg. Side-release closure at the waist.',
-    image: '/film/campaign-handoff.webp',
     renders: rendersFor('dusk-trousers'),
-    campaign: {
-      src: '/film/campaign-handoff.webp',
-      alt: 'A Buddington bag passed from a hand in a wax-print sleeve to a hand in a black leather glove.',
-      position: '52% 50%',
-    },
     ground: 'fog',
     zoom: 1.18,
     spec: [
@@ -172,13 +143,7 @@ export const PRODUCTS: Product[] = [
     category: 'tailoring',
     colorway: 'Ash / Stone',
     description: 'Unstructured one-button silhouette in pressed mohair blend.',
-    image: '/film/campaign-folds.webp',
     renders: rendersFor('ashford-blazer'),
-    campaign: {
-      src: '/film/campaign-folds.webp',
-      alt: 'Folded white hoodies seen through tall slats that spell Buddington.',
-      position: '50% 40%',
-    },
     ground: 'ink',
     zoom: 1.41,
     spec: [
@@ -198,13 +163,7 @@ export const PRODUCTS: Product[] = [
     badge: 'NEW',
     colorway: 'Monolith / Carbon',
     description: 'Heavy-gauge merino with a rolled crew neck.',
-    image: '/film/campaign-wordmark.webp',
     renders: rendersFor('monolith-knit'),
-    campaign: {
-      src: '/film/campaign-wordmark.webp',
-      alt: 'The Buddington wordmark in iridescent chrome, arched across a black ground.',
-      position: '50% 50%',
-    },
     ground: 'paper',
     zoom: 1.42,
     spec: [
@@ -223,13 +182,7 @@ export const PRODUCTS: Product[] = [
     category: 'outerwear',
     colorway: 'Verge / Slate',
     description: 'Boxy overshirt cut from waxed cotton, worn open or buttoned through.',
-    image: '/film/campaign-hermanos.webp',
     renders: rendersFor('verge-overshirt'),
-    campaign: {
-      src: '/film/campaign-hermanos.webp',
-      alt: 'A light blue tee printed with two cartoon chickens and the words Los Buddington Hermanos.',
-      position: '50% 45%',
-    },
     ground: 'fog',
     zoom: 1.38,
     spec: [

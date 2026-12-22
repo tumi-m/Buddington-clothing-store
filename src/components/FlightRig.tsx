@@ -22,7 +22,7 @@ export const REST_FOV = 30
 /** A little right of the garment where there is room for the machine beside it;
  *  on the garment itself where there is not. */
 export function restTarget(aspect: number): [number, number, number] {
-  return [aspect > 1 ? 0.1 : 0.02, 0.86, 0]
+  return aspect > 1 ? [0.1, 0.91, 0] : [0.02, 0.98, 0]
 }
 /** Radians to the right of dead ahead. A tall picture looks from the left, so
  *  that the machine shows behind the garment's shoulder. */

@@ -2,7 +2,7 @@
 // Collection. The garments are the picture: digital samples at full cell size on
 // flat grounds, in an uneven grid ruled by single hairlines. The filters are the
 // headline, set as five lines of plain type; the live one stands open. Hover or
-// focus swaps a sample for its campaign photograph and opens its name.
+// focus wipes a sample round to its back and opens its name.
 // Signal red: at most once per screen, on the first "last piece" only.
 
 import { useState } from 'react'
@@ -127,7 +127,7 @@ export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps)
       <FolioBar section="Collection" />
 
       <section className="gauge-host flex min-h-[62svh] lg:min-h-[70svh] flex-col justify-between bg-accent-deep px-4 pb-6 pt-14 text-white sm:px-6 lg:px-10 lg:pb-10 lg:pt-20">
-        <h2 className="max-w-[12ch] font-extrabold uppercase leading-[0.88] tracking-[-0.035em] [font-stretch:112%]" style={{ fontSize: 'clamp(2.6rem, 12.6vw, 10rem)' }}>
+        <h2 className="max-w-[12ch] font-extrabold uppercase leading-[0.88] tracking-[-0.035em] [font-stretch:112%] [word-spacing:0.1em]" style={{ fontSize: 'clamp(2.6rem, 12.6vw, 10rem)' }}>
           Not sure how it hangs?
         </h2>
         <div className="mt-10 flex flex-col items-start gap-6 lg:flex-row lg:items-end lg:justify-between">
@@ -136,7 +136,7 @@ export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps)
           </p>
           <button
             onClick={() => onNavigate('experience')}
-            className="min-h-[3.5rem] bg-paper px-8 text-[1.05rem] font-bold text-ink transition-colors duration-150 hover:bg-ink hover:text-paper lg:mr-24"
+            className="min-h-[3.5rem] bg-paper px-8 text-[1.05rem] font-bold text-ink transition-colors duration-150 hover:bg-ink hover:text-paper"
           >
             Open the experience
           </button>
@@ -186,13 +186,12 @@ function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements 
           className="!absolute inset-0"
           imgStyle={{ scale: String(product.zoom) }}
         />
-        <img
-          src={product.campaign.src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="wipe absolute inset-0 h-full w-full object-cover"
-          style={{ objectPosition: product.campaign.position }}
+        <AssetPlate
+          src={product.renders.back}
+          label={`${product.code} / BACK`}
+          tone={product.ground}
+          className="wipe !absolute inset-0"
+          imgStyle={{ scale: String(product.zoom) }}
         />
       </div>
 

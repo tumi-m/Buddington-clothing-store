@@ -1,14 +1,16 @@
 // FILE: src/components/MusicDock.tsx
-// The sound dock: a small SOUND control in a bottom corner of every view, which
-// opens a panel to connect Spotify or Apple Music, or paste a link. Mounted once
-// beside <App/> (main.tsx), never inside a view, so playback survives every
-// navigation. The panel is hidden rather than unmounted when closed, because
-// the embed player inside it is what is making the sound.
-// At rest it is one ink square flush in the corner, so it covers as little of a
-// page as a control can; its name slides out on hover or focus. The panel is
-// ruled like the bag: ink head, two provider cells, hairlines between sections.
+// Sound: a panel to connect Spotify or Apple Music, or paste a link, and the
+// control that opens it. The panel is mounted once beside <App/> (main.tsx),
+// never inside a view, so playback survives every navigation. It is hidden
+// rather than unmounted when closed, because the embed player inside it is what
+// is making the sound.
+// The control never sits on top of a page. It is part of the furniture:
+//   SoundCell - a cell of the bar, from 768px up.
+//   SoundRow  - the last ruled row of the page, below that.
+//   the field - there it hangs in the top left corner of the picture.
+// The panel is ruled like the bag: ink head, two provider cells, hairlines.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { embedHeight, parseMusicLink, type MusicLink, type MusicProvider } from '../music/links'
 import { useMusic } from '../music/MusicContext'
 import type { PlaylistRow, SessionStatus } from '../music/types'
@@ -24,18 +26,111 @@ function linkLabel(link: MusicLink): string {
   return `${PROVIDER_NAME[link.provider]} ${link.kind}`
 }
 
-const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.08em]'
+const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.1em]'
 const textButton =
   'min-h-[2.75rem] text-[0.92rem] font-semibold underline decoration-1 underline-offset-4 transition-colors duration-150 hover:text-accent-deep'
 const DOCK_CELL =
-  'ring-in grid h-11 min-w-[2.75rem] place-items-center text-paper transition-colors duration-150 hover:bg-accent-deep'
+  'ring-in grid min-h-[2.75rem] min-w-[2.75rem] place-items-center transition-colors duration-150 hover:bg-accent-deep hover:text-white'
+
+/** Whichever of the three controls is on screen. */
+function soundControl(): HTMLButtonElement | undefined {
+  return [...document.querySelectorAll<HTMLButtonElement>('button[aria-controls="sound-panel"]')]
+    .find((b) => b.getClientRects().length > 0)
+}
+
+/** What is playing, in words, and whether it is moving. */
+function useSoundState() {
+  const { nowPlaying: np, embed } = useMusic()
+  return {
+    text: np ? `${np.title}, ${np.artist}` : embed ? linkLabel(embed) : null,
+    playing: np ? np.playing : Boolean(embed),
+  }
+}
+
+/** Pause and next, for a connected account. An embed keeps its own controls. */
+function Transport() {
+  const { nowPlaying: np, togglePlayback, nextTrack } = useMusic()
+  if (!np) return null
+  return (
+    <>
+      <button onClick={togglePlayback} aria-label={np.playing ? 'Pause' : 'Play'} className={DOCK_CELL}>
+        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
+          <path d={np.playing ? 'M1 0h3.4v12H1zM7.6 0H11v12H7.6z' : 'M1.5 0L11.5 6 1.5 12z'} />
+        </svg>
+      </button>
+      <button onClick={nextTrack} aria-label="Next track" className={DOCK_CELL}>
+        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
+          <path d="M0 0l7.6 6L0 12zM8.6 0H12v12H8.6z" />
+        </svg>
+      </button>
+    </>
+  )
+}
+
+/** The control as a cell of the bar. Its name slides out where there is room. */
+export function SoundCell() {
+  const { open, setOpen } = useMusic()
+  const { text, playing } = useSoundState()
+  return (
+    <button
+      onClick={() => setOpen(!open)}
+      aria-expanded={open}
+      aria-controls="sound-panel"
+      aria-label={text ? `Sound, ${text}` : 'Sound'}
+      className={`dock-main relative hidden w-11 border-l border-white/20 md:grid lg:w-14 ${DOCK_CELL} hover:!bg-white/10 aria-expanded:bg-white/10`}
+    >
+      <SoundBars active={playing} />
+      <span aria-hidden="true" className="dock-name absolute right-full top-0 hidden h-full place-items-center bg-ink px-4 text-[1rem] font-bold uppercase tracking-[-0.01em] [font-stretch:70%] lg:grid">
+        Sound
+      </span>
+    </button>
+  )
+}
+
+/** The control as the last ruled row of a page, on phones. `pad` is the page's own side margin. */
+export function SoundRow({ pad = 'px-4 sm:px-6' }: { pad?: string }) {
+  const { open, setOpen } = useMusic()
+  const { text, playing } = useSoundState()
+  return (
+    <div className="flex items-stretch divide-x divide-white/25 border-t border-white/25 md:hidden">
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls="sound-panel"
+        className={`ring-in flex min-h-[3.5rem] min-w-0 flex-1 items-center justify-between gap-4 text-left text-paper transition-colors duration-150 hover:bg-white/10 ${pad}`}
+      >
+        <span className="truncate text-[1rem] font-semibold">
+          Sound{text && <span className="font-normal text-paper/80">, {text}</span>}
+        </span>
+        <SoundBars active={playing} />
+      </button>
+      <Transport />
+    </div>
+  )
+}
 
 export function MusicDock() {
   const m = useMusic()
+  const dockRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
-  const pillRef = useRef<HTMLButtonElement>(null)
   const immersive = m.placement === 'immersive'
-  const np = m.nowPlaying
+  const { text: playingText, playing } = useSoundState()
+
+  // From the bar, the panel hangs off its own cell: right edges in line, unless
+  // that would push it off the left of the screen. The CSS uses it from 768px.
+  useLayoutEffect(() => {
+    if (!m.open) return
+    const place = () => {
+      const cell = soundControl()?.getBoundingClientRect()
+      const width = panelRef.current?.offsetWidth ?? 0
+      if (!cell) return
+      const right = Math.max(0, Math.min(window.innerWidth - cell.right, window.innerWidth - width))
+      dockRef.current?.style.setProperty('--sound-right', `${right}px`)
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [m.open])
 
   // Closed ≠ unmounted: keep it out of the tab order and the a11y tree instead.
   useEffect(() => {
@@ -50,36 +145,17 @@ export function MusicDock() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       m.setOpen(false)
-      pillRef.current?.focus()
+      soundControl()?.focus({ preventScroll: true })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [m.open, m.setOpen])
 
-  const playingText = np ? `${np.title}, ${np.artist}` : m.embed ? linkLabel(m.embed) : null
-  const playing = np ? np.playing : Boolean(m.embed)
-
-  const transport = np && (
-    <>
-      <button onClick={m.togglePlayback} aria-label={np.playing ? 'Pause' : 'Play'} className={DOCK_CELL}>
-        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
-          <path d={np.playing ? 'M1 0h3.4v12H1zM7.6 0H11v12H7.6z' : 'M1.5 0L11.5 6 1.5 12z'} />
-        </svg>
-      </button>
-      <button onClick={m.nextTrack} aria-label="Next track" className={DOCK_CELL}>
-        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
-          <path d="M0 0l7.6 6L0 12zM8.6 0H12v12H8.6z" />
-        </svg>
-      </button>
-    </>
-  )
-
   return (
     <div
+      ref={dockRef}
       className={`sound-dock pointer-events-none fixed z-[55] flex flex-col ${
-        immersive
-          ? 'hangs left-0 items-start'
-          : 'bottom-[env(safe-area-inset-bottom)] right-0 items-end'
+        immersive ? 'hangs left-0 items-start' : 'right-0 items-end'
       }`}
     >
       <section
@@ -88,8 +164,8 @@ export function MusicDock() {
         tabIndex={-1}
         aria-label="Sound"
         aria-hidden={!m.open}
-        className={`sound-panel flex w-screen flex-col border border-ink bg-paper text-ink outline-none sm:w-[25rem] ${
-          immersive ? 'max-h-[min(36rem,calc(100dvh-7rem))] sm:border-l-0' : 'max-h-[min(36rem,calc(100dvh-7rem))] sm:border-r-0'
+        className={`sound-panel flex max-h-[min(36rem,calc(100dvh-7rem))] w-screen flex-col border border-ink bg-paper text-ink outline-none sm:w-[25rem] ${
+          immersive ? 'sm:border-l-0' : 'pb-[env(safe-area-inset-bottom)] sm:max-md:border-r-0 md:border-t-0'
         } ${m.open ? 'is-open pointer-events-auto' : ''}`}
       >
         <header className="flex h-14 shrink-0 items-stretch justify-between bg-ink text-paper">
@@ -97,7 +173,7 @@ export function MusicDock() {
           <button
             onClick={() => {
               m.setOpen(false)
-              pillRef.current?.focus()
+              soundControl()?.focus({ preventScroll: true })
             }}
             aria-label="Close sound"
             className="ring-in border-l border-white/20 px-5 text-[0.95rem] font-bold uppercase tracking-[-0.01em] transition-colors duration-150 hover:bg-white/10"
@@ -125,7 +201,7 @@ export function MusicDock() {
           {/* First and stably keyed: switching tabs must never remount the
               player that is making the sound. */}
           {m.embed && <EmbedPlayer key={m.embed.embedUrl} link={m.embed} onStop={m.stopEmbed} />}
-          {np && <NowPlayingRow />}
+          {m.nowPlaying && <NowPlayingRow />}
           {m.tab === 'spotify' ? <SpotifyAccount /> : <AppleAccount />}
           <HouseMix provider={m.tab} />
           <PasteLink />
@@ -134,29 +210,28 @@ export function MusicDock() {
         </div>
       </section>
 
-      <div className={`pointer-events-auto flex items-stretch divide-x divide-white/25 border-t border-white/25 bg-ink ${immersive ? 'flex-row-reverse border-r' : 'border-l'}`}>
-        {transport}
-        <button
-          ref={pillRef}
-          onClick={() => m.setOpen(!m.open)}
-          aria-expanded={m.open}
-          aria-controls="sound-panel"
-          className={`dock-main relative flex items-center ${DOCK_CELL} ${playingText ? 'max-w-[min(60vw,20rem)] grid-flow-col gap-2.5 px-3.5' : ''}`}
-        >
-          <SoundBars active={playing} />
-          {playingText ? (
-            <span className="truncate text-[0.9rem] font-semibold"><span className="sr-only">Sound, </span>{playingText}</span>
-          ) : (
-            <span
-              className={`dock-name absolute top-0 grid h-full place-items-center bg-ink px-3.5 text-[0.95rem] font-bold ${
-                immersive ? 'is-left left-full' : 'right-full'
-              }`}
-            >
-              Sound
-            </span>
-          )}
-        </button>
-      </div>
+      {/* The field has no footer and its bar is full, so there the control hangs
+          in the corner of the picture. Everywhere else a page carries it. */}
+      {immersive && (
+        <div className="pointer-events-auto flex flex-row-reverse items-stretch divide-x divide-white/25 border-r border-t border-white/25 bg-ink text-paper">
+          <Transport />
+          <button
+            onClick={() => m.setOpen(!m.open)}
+            aria-expanded={m.open}
+            aria-controls="sound-panel"
+            className={`dock-main relative ${DOCK_CELL} ${playingText ? 'max-w-[min(60vw,20rem)] grid-flow-col gap-2.5 px-3.5' : ''}`}
+          >
+            <SoundBars active={playing} />
+            {playingText ? (
+              <span className="truncate text-[0.9rem] font-semibold"><span className="sr-only">Sound, </span>{playingText}</span>
+            ) : (
+              <span className="dock-name is-left absolute left-full top-0 grid h-full place-items-center bg-ink px-3.5 text-[0.95rem] font-bold">
+                Sound
+              </span>
+            )}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -226,10 +301,11 @@ function NowPlayingRow() {
   return (
     <div className="flex items-center gap-3.5">
       <Artwork src={np.image} />
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="truncate text-[1.1rem] font-bold leading-tight">{np.title}</p>
         <p className="truncate text-[0.92rem] text-mute">{np.artist}, on {PROVIDER_NAME[np.provider]}</p>
       </div>
+      <div className="flex shrink-0 divide-x divide-ink border border-ink"><Transport /></div>
     </div>
   )
 }
@@ -296,7 +372,7 @@ function AccountBlock({
     <div className="flex flex-col gap-3">
       {status === 'signed-out' && (
         <>
-          <p className={`text-[1.5rem] leading-[1] [font-stretch:84%] ${TITLE}`}>
+          <p className={`text-[1.5rem] leading-[1] [font-stretch:70%] ${TITLE}`}>
             Play your own {name} while you browse
           </p>
           <button onClick={onConnect} className="btn-primary h-14 w-full !justify-start text-[1.05rem]">

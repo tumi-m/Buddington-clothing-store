@@ -28,7 +28,7 @@ export function AddedToast() {
             className="max-sm:row-span-2"
           />
           <div className="flex min-w-0 flex-col justify-center px-3.5 py-3.5">
-            <p className="truncate text-[1.1rem] font-extrabold uppercase leading-tight tracking-[-0.02em] [font-stretch:80%] [word-spacing:0.08em]">
+            <p className="truncate text-[1.1rem] font-extrabold uppercase leading-tight tracking-[-0.02em] [font-stretch:70%] [word-spacing:0.1em]">
               {justAdded.name}
             </p>
             <p className="mt-0.5 text-[0.9rem] leading-snug text-paper/80">

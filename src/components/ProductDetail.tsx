@@ -3,8 +3,8 @@
 // right half is the buying column, and it stays put. Below them the known facts
 // as a ruled table, then the pieces either side of this one.
 //
-// The name is set as a solid block: each word finds its own point on the width
-// axis so every line meets both edges of the column at one type size.
+// The name is set as a solid block, one word to a line. Every line has the one
+// width a headline has on this site, and meets both edges of the column by size.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
@@ -138,14 +138,6 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
           className="gallery-plate"
           imgStyle={{ scale: String(product.zoom) }}
         />
-        <img
-          src={product.campaign.src}
-          alt={product.campaign.alt}
-          loading="lazy"
-          decoding="async"
-          className="gallery-plate object-cover lg:col-span-2 lg:!aspect-[4/3] lg:w-full"
-          style={{ objectPosition: product.campaign.position }}
-        />
       </div>
 
       {/* `contents` on phones: the action then sticks to the bottom of the
@@ -181,7 +173,7 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
           <div className="px-4 pb-6 sm:px-6 lg:px-0 lg:pb-0">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pb-3 lg:px-10">
               <span id="size-label" className="text-[1rem] font-bold">Size</span>
-              <span className="text-[0.92rem] text-mute">{fit}</span>
+              <span className="text-[0.92rem] text-mute [text-wrap:pretty]">{fit}</span>
               <p role="alert" className="w-full text-[0.95rem] font-semibold text-signal">
                 {error ? 'Choose a size first.' : ''}
               </p>
@@ -242,7 +234,11 @@ function Buy({ product, onBack, onViewInElements }: BuyProps) {
   )
 }
 
-/** One line per word, every line the same width, found on the width axis. */
+/** Letters whose stem or curve stands in from the edge of its box, in ems. */
+const SIDE = 0.045
+const FLUSH = /^[AJTVWXY]/i
+
+/** One line per word, one letter width throughout, each line sized to the column. */
 function NameBlock({ name }: { name: string }) {
   const ref = useRef<HTMLHeadingElement>(null)
   const words = name.split(' ')
@@ -253,29 +249,15 @@ function NameBlock({ name }: { name: string }) {
     let live = true
     const fit = () => {
       if (!live) return
-      const lines = [...h.querySelectorAll<HTMLElement>('[data-word]')]
-      // Everything is measured in ems of a fixed probe size, so the result
-      // holds at any column width and nothing has to listen for resizes.
-      const width = (el: HTMLElement, stretch: number) => {
-        el.style.setProperty('--gale', `${stretch}%`)
-        return el.getBoundingClientRect().width / 100
-      }
+      // Measured in ems of a fixed probe size, so the result holds at any column
+      // width and nothing has to listen for resizes.
       h.dataset.probe = ''
-      const lo = lines.map(l => width(l, 62))
-      const hi = lines.map(l => width(l, 125))
-      const measure = Math.max(...lo, Math.min(...hi) * 0.94)
-      lines.forEach((l, i) => {
-        let a = 62, b = 125
-        if (hi[i] > measure) {
-          for (let k = 0; k < 9; k++) {
-            const m = (a + b) / 2
-            if (width(l, m) > measure) b = m
-            else a = m
-          }
-        } else a = b
-        const w = width(l, a)
-        l.style.setProperty('--em', (100 / w).toFixed(3))
-      })
+      for (const line of h.querySelectorAll<HTMLElement>('[data-word]')) {
+        const inset = FLUSH.test(line.textContent ?? '') ? 0 : SIDE
+        const em = 100 / (line.getBoundingClientRect().width / 100 - inset)
+        line.style.setProperty('--em', em.toFixed(3))
+        line.style.marginLeft = `${-inset}em`
+      }
       delete h.dataset.probe
     }
     fit()
@@ -344,13 +326,12 @@ function Neighbour({ piece, word, onOpen }: { piece: Product; word: string; onOp
           className="!absolute inset-0"
           imgStyle={{ scale: String(piece.zoom) }}
         />
-        <img
-          src={piece.campaign.src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="wipe absolute inset-0 h-full w-full object-cover"
-          style={{ objectPosition: piece.campaign.position }}
+        <AssetPlate
+          src={piece.renders.back}
+          label={`${piece.code} / BACK`}
+          tone={piece.ground}
+          className="wipe !absolute inset-0"
+          imgStyle={{ scale: String(piece.zoom) }}
         />
       </div>
       <div className="px-4 pb-5 pt-4 lg:px-10 lg:pb-8">

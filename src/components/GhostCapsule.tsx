@@ -80,7 +80,7 @@ function Ticket({ piece, wide = false }: { piece: GhostPiece; wide?: boolean }) 
     <div className="flex flex-col items-stretch bg-ink text-paper sm:min-h-[6rem] sm:flex-row">
       <div className="flex min-w-0 flex-1 items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
         <div className="min-w-0">
-          <h2 className={`font-extrabold uppercase leading-none tracking-[-0.025em] [font-stretch:80%] [word-spacing:0.08em] ${wide ? 'text-[clamp(1.6rem,3.2vw,2.9rem)]' : 'text-[clamp(1.4rem,2.3vw,2.1rem)]'}`}>
+          <h2 className={`font-extrabold uppercase leading-none tracking-[-0.025em] [font-stretch:70%] [word-spacing:0.1em] ${wide ? 'text-[clamp(1.6rem,3.2vw,2.9rem)]' : 'text-[clamp(1.4rem,2.3vw,2.1rem)]'}`}>
             {piece.name}
           </h2>
           <p className="mt-1.5 font-mono text-[0.82rem] leading-none text-paper/75">{piece.code}</p>
@@ -140,7 +140,7 @@ export function GhostCapsule() {
         </span>
       </p>
 
-      <FolioBar section="Ghost" tone="ink" photographs={false} />
+      <FolioBar section="Ghost" tone="ink" />
       <FolioFooter tone="ink" />
     </div>
   )

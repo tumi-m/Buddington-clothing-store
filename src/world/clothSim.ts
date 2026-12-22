@@ -55,6 +55,8 @@ export class ClothSim {
   private readonly hold: Float32Array
   /** 1 in the body of the garment, less down a sleeve, which has an arm in it. */
   private readonly loose: Float32Array
+  /** The same, by point: 1 on a sleeve. */
+  private readonly arm: Float32Array
   private readonly links: Uint16Array
   private readonly linkLen: Float32Array
   private readonly linkSoft: Float32Array
@@ -84,12 +86,14 @@ export class ClothSim {
     this.tris = asset.cageTris
     this.hold = asset.hold
     this.pairs = asset.pairs
+    this.arm = new Float32Array(n)
+    for (let i = 0; i < n; i++) this.arm[i] = this.rest[i * 3 + 1] > 0.86 ? Math.min(1, Math.max(0, (Math.abs(this.rest[i * 3]) - 0.19) / 0.05)) : 0
     this.loose = new Float32Array(this.tris.length / 3)
     for (let t = 0; t < this.tris.length; t += 3) {
       const [i, j, k] = [this.tris[t] * 3, this.tris[t + 1] * 3, this.tris[t + 2] * 3]
       const x = Math.abs(this.rest[i] + this.rest[j] + this.rest[k]) / 3
       const y = (this.rest[i + 1] + this.rest[j + 1] + this.rest[k + 1]) / 3
-      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.35 : 1
+      this.loose[t / 3] = y > 0.86 && x > 0.2 ? 0.7 : 1
     }
     this.bones = new Float32Array(n * 8)
 
@@ -341,9 +345,9 @@ export class ClothSim {
       const dx = rest[k] - p[k], dy = rest[k + 1] - p[k + 1], dz = rest[k + 2] - p[k + 2]
       const below = Math.max(0.12, 1.5 - rest[k + 1])
       // Past a hand and a half of travel the rest of the garment is being lifted
-      // too, and says so.
-      const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16) * 26
-      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + far)) + hold[i] * 0.4
+      // too, and says so. A sleeve has less to give: there is an arm in it.
+      const far = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.16 + 0.08 * this.arm[i]) * (26 + 40 * this.arm[i])
+      const w = Math.min(1, (GRAVITY / below) * h * h * (1.15 + 0.0 * this.arm[i] + far)) + hold[i] * 0.4
       p[k] += dx * w; p[k + 1] += dy * w; p[k + 2] += dz * w
     }
   }

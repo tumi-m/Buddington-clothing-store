@@ -143,9 +143,15 @@ h1, h2, h3 {
 
 /* ── The wind gauge ──────────────────────────────────────────────────────
    Archivo's width axis is the site's one expressive move: type rests closed
-   and opens when something acts on it. --calm and --gale are the two ends. */
+   and opens when something acts on it. --calm and --gale are the two ends.
+
+   At rest every role has one width, everywhere it appears:
+     70%   names of garments, sections of a form or table, words of the bar
+     100%  actions and running text
+     112%  headlines, the product title and the heads of panels
+   Two home headlines, about cloth and about cover, are set at 62% on purpose. */
 .gauge {
-  font-stretch: var(--calm, 68%);
+  font-stretch: var(--calm, 70%);
   word-spacing: 0.1em;
   transition: font-stretch 220ms cubic-bezier(0.2, 0.7, 0.2, 1), color 150ms ease-out;
 }
@@ -186,9 +192,12 @@ h1, h2, h3 {
   .nav-mark { --calm: 74%; --gale: 74%; }
 }
 @media (min-width: 768px) {
-  .nav-word { --calm: 72%; --gale: 114%; }
-  .nav-mark { --calm: 108%; --gale: 125%; }
-  .nav-bag  { font-stretch: 100%; }
+  .nav-word { --calm: 70%; --gale: 114%; }
+  .nav-mark { --calm: 112%; --gale: 112%; }
+  .nav-bag  { font-stretch: 70%; }
+}
+@media (min-width: 900px) {
+  .nav-mark { --gale: 125%; }
 }
 
 /* ── View change — a hard cut with the edge taken off ────────────────────── */
@@ -202,15 +211,14 @@ h1, h2, h3 {
 
 /* ── Bag count — opens when the count rises ──────────────────────────────── */
 @keyframes buddington-bump {
-  0%   { font-stretch: 100%; background-color: #8ea0ff; }
-  40%  { font-stretch: 125%; background-color: #8ea0ff; }
-  100% { font-stretch: 100%; }
+  0%   { background-color: #8ea0ff; }
+  40%  { font-stretch: 112%; background-color: #8ea0ff; }
 }
 .bump {
   animation: buddington-bump 440ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* ── Picture wipe — the campaign photograph comes up over the sample ─────── */
+/* ── Picture wipe: the back of the piece comes up over its front ─────────── */
 .wipe {
   clip-path: inset(100% 0 0 0);
   transition: clip-path 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -261,12 +269,10 @@ h1, h2, h3 {
   font-stretch: 112%;
   font-weight: 800;
   letter-spacing: -0.035em;
+  /* The tight tracking eats the space between words; this gives it back. */
+  word-spacing: 0.1em;
   line-height: 0.9;
   text-wrap: balance;
-}
-.film-condensed {
-  font-stretch: 72%;
-  letter-spacing: -0.02em;
 }
 
 /* Three planes cut from one photograph. Identical box and object-position on
@@ -453,13 +459,11 @@ input[type="range"]::-moz-range-thumb {
 /* ── Collection cells ────────────────────────────────────────────────────
    Each cell is its own container, so one caption works at 3 columns or 12. */
 .filter-word {
-  --calm: 62%;
   --gale: 108%;
   font-size: clamp(2.9rem, 4.7vw, 6rem);
 }
 .piece {
   container-type: inline-size;
-  --calm: 66%;
   --gale: 116%;
 }
 .piece-field { min-height: clamp(17rem, 118cqw, 40rem); }
@@ -508,8 +512,9 @@ input[type="range"]::-moz-range-thumb {
 .add-word  { --calm: 100%; --gale: 125%; }
 
 /* The name block. --em is each word's own size, set by NameBlock so that the
-   word fills 100cqw exactly at its --gale stretch. */
+   word fills 100cqw exactly. The width is the headline width for every line. */
 .name-block {
+  --gale: 112%;
   container-type: inline-size;
   width: min(100%, 74svh);
 }
@@ -526,27 +531,37 @@ input[type="range"]::-moz-range-thumb {
   animation: none;
 }
 
-/* Where the bottom of the screen is taken, the sound control hangs from the top
-   bar instead: always in the experience, and on phones while a product page
-   carries its action bar. */
+.sound-panel {
+  opacity: 0;
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0s linear 220ms;
+}
+.sound-panel.is-open {
+  opacity: 1;
+  clip-path: inset(0);
+  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* The sound panel opens out of its own control: down from the bar, down from the
+   corner of the picture in the field, up from the footer row on phones. */
+.sound-dock { bottom: 0; }
 .sound-dock.hangs {
   top: 4rem;
+  bottom: auto;
   flex-direction: column-reverse;
 }
 .hangs .sound-panel { clip-path: inset(0 0 100% 0); }
-.hangs .sound-panel.is-open { clip-path: inset(0); }
-@media (max-width: 1023px) {
-  :root:has([data-action-bar]) .sound-dock {
-    top: 4rem;
-    bottom: auto;
-    flex-direction: column-reverse;
-  }
-  :root:has([data-action-bar]) .sound-panel { clip-path: inset(0 0 100% 0); }
-  :root:has([data-action-bar]) .sound-panel.is-open { clip-path: inset(0); }
+@media (min-width: 768px) {
+  .sound-dock { top: 4rem; bottom: auto; }
+  .sound-dock:not(.hangs) { right: var(--sound-right, 0px); }
+  .sound-panel { clip-path: inset(0 0 100% 0); }
 }
+.sound-dock .sound-panel.is-open { clip-path: inset(0); }
 
-/* Focus must land clear of the bar above and the sound control below. */
-[data-scroller] { scroll-padding: 5rem 0 3.5rem; }
+/* Focus must land clear of the bar above and, on phones, the bag bar below. */
+[data-scroller] { scroll-padding: 5rem 0 1.5rem; }
+@media (max-width: 1023px) {
+  [data-scroller]:has([data-action-bar]) { scroll-padding-bottom: 5.5rem; }
+}
 
 /* ── Ghost strips ────────────────────────────────────────────────────────
    --shut is registered so the mask's strips can close on a transition. */
@@ -591,6 +606,8 @@ input[type="range"]::-moz-range-thumb {
   z-index: 1;
 }
 .field input:focus-visible { outline: none; }
+/* Focus brings the label and its error along, not just the line being typed. */
+.field input { scroll-margin: 3.5rem 0 1rem; }
 .field.is-wrong::before {
   content: '';
   position: absolute;
@@ -599,17 +616,15 @@ input[type="range"]::-moz-range-thumb {
   background: #c4212b;
 }
 
-/* ── Sound dock ──────────────────────────────────────────────────────────── */
-.sound-panel {
-  opacity: 0;
-  clip-path: inset(100% 0 0 0);
-  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0s linear 220ms;
+/* The big total shows only where the whole form and the total fit together. */
+.checkout-total { display: none; }
+.checkout-room { flex: 0 0 1.75rem; }
+@media (min-width: 640px) and (min-height: 860px) {
+  .checkout-total { display: block; }
+  .checkout-note, .checkout-room { display: none; }
 }
-.sound-panel.is-open {
-  opacity: 1;
-  clip-path: inset(0);
-  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
+
+/* ── Sound panel ─────────────────────────────────────────────────────────── */
 .sound-body > * {
   padding: 1rem;
   border-bottom: 1px solid #0b0d12;
@@ -618,7 +633,7 @@ input[type="range"]::-moz-range-thumb {
 @media (min-width: 640px) {
   .sound-body > * { padding: 1.125rem 1.25rem; }
 }
-.provider-word { --calm: 75%; --gale: 112%; }
+.provider-word { --gale: 112%; }
 .dock-name {
   clip-path: inset(0 0 0 100%);
   pointer-events: none;

@@ -16,7 +16,7 @@ type Stage = 'bag' | 'checkout' | 'done'
 
 const CLOSE_MS = 240
 
-const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.08em]'
+const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.1em]'
 const SLAB =
   'gauge-host ring-in flex h-[4.5rem] w-full items-center justify-between bg-accent-deep px-4 text-left text-white ' +
   'transition-colors duration-150 hover:bg-ink sm:px-6 disabled:cursor-not-allowed disabled:bg-fog disabled:text-mute'
@@ -72,7 +72,7 @@ export function CartDrawer() {
         }`}
       >
         <div className="flex h-16 shrink-0 items-stretch justify-between bg-ink text-paper">
-          <h2 className={`flex items-center px-4 text-[1.2rem] [font-stretch:88%] sm:px-6 sm:text-[1.35rem] sm:[font-stretch:112%] ${TITLE}`}>
+          <h2 className={`flex items-center px-4 text-[1.2rem] [font-stretch:112%] sm:px-6 sm:text-[1.35rem] ${TITLE}`}>
             {stage === 'checkout' ? 'Checkout' : stage === 'done' ? 'Order placed' : 'Bag'}
             {stage === 'bag' && count > 0 && <span className="ml-[0.4em] tabular-nums">{count}</span>}
           </h2>
@@ -201,7 +201,7 @@ function Line({ item, onQty, onSize, onRemove }: LineProps) {
       <div className="flex min-w-0 flex-col justify-between">
         <div className="px-3.5 pb-3 pt-3 sm:px-4">
           <div className="flex items-baseline justify-between gap-3">
-            <p className={`text-[1.2rem] leading-[1] [font-stretch:80%] sm:text-[1.35rem] ${TITLE}`}>{item.name}</p>
+            <p className={`text-[1.2rem] leading-[1] [font-stretch:70%] sm:text-[1.35rem] ${TITLE}`}>{item.name}</p>
             <p className="shrink-0 text-[1.05rem] font-semibold tabular-nums">{formatMoney(item.price * item.qty, item.currency)}</p>
           </div>
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-[0.92rem] text-mute">
@@ -330,6 +330,8 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
   const currency = items[0]?.currency ?? '£'
   const count = items.reduce((n, i) => n + i.qty, 0)
   const wrong = Object.keys(errors).length
+  const pieces = `${count} ${count === 1 ? 'piece' : 'pieces'}`
+  const fix = `${wrong} ${wrong === 1 ? 'field needs' : 'fields need'}`
 
   // The Checkout button that was pressed is gone; focus moves to the new step.
   useEffect(() => { headRef.current?.focus({ preventScroll: true }) }, [])
@@ -347,7 +349,11 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
     setErrors(found)
     const first = Object.keys(found)[0]
     if (first) {
-      form.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+      const input = form.querySelector<HTMLInputElement>(`[name="${first}"]`)
+      input?.focus({ preventScroll: true })
+      // The errors change the height of the form, so bring the whole cell clear
+      // of the pay bar once they are drawn.
+      requestAnimationFrame(() => input?.closest('label')?.scrollIntoView({ block: 'center' }))
       return
     }
     setSubmitting(true)
@@ -363,7 +369,9 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 overflow-y-auto">
+      {/* Only the pay bar stays put, so the fields get the height. The large
+          total is there where it fits whole; elsewhere the bar says it all. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scroll-padding:1rem_0_2rem]">
         {/* Express checkout. Renders only where Apple Pay genuinely works. */}
         <ApplePayButton items={items} subtotal={subtotal} currency={currency} onPaid={onPlaced} />
 
@@ -374,8 +382,8 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
         </p>
 
         {GROUPS.map(g => (
-          <fieldset key={g.legend} className="min-w-0">
-            <legend className={`float-left w-full px-4 pb-2.5 pt-5 text-[1.3rem] leading-none [font-stretch:80%] sm:px-6 ${TITLE}`}>
+          <fieldset key={g.legend} className="min-w-0 shrink-0">
+            <legend className={`float-left w-full px-4 pb-2.5 pt-5 text-[1.3rem] leading-none [font-stretch:70%] sm:px-6 ${TITLE}`}>
               {g.legend}
               {g.note && <span className="ml-3 text-[0.92rem] font-normal normal-case tracking-normal text-mute [font-stretch:100%]">{g.note}</span>}
             </legend>
@@ -386,16 +394,26 @@ function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
             </div>
           </fieldset>
         ))}
+
+        <p role="alert" className="sr-only">{wrong > 0 ? `${fix} another look.` : ''}</p>
+        <div aria-hidden="true" className="checkout-room" />
+        <div className="checkout-total mt-auto pt-5">
+          <div className="border-t border-ink pb-1.5">
+            <Total label="Total" note={pieces} amount={formatMoney(subtotal, currency)} />
+            <p aria-hidden="true" className="min-h-[1rem] px-6 pb-2.5 text-[0.95rem] font-semibold leading-snug text-signal">
+              {wrong > 0 && `${fix} another look.`}
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div className="shrink-0 border-t border-ink pb-[env(safe-area-inset-bottom)]">
-        <Total label="Total" note={`${count} ${count === 1 ? 'piece' : 'pieces'}`} amount={formatMoney(subtotal, currency)} />
-        <p role="alert" className="min-h-[1rem] px-4 pb-2.5 text-[0.95rem] font-semibold leading-snug text-signal sm:px-6">
-          {wrong > 0 ? `${wrong} ${wrong === 1 ? 'field needs' : 'fields need'} another look.` : ''}
-        </p>
+      <div className="shrink-0 bg-accent-deep pb-[env(safe-area-inset-bottom)]">
         <button type="submit" aria-disabled={submitting} className={SLAB}>
           <span className={`add-word gauge text-[1.4rem] ${TITLE}`}>
             {submitting ? 'Processing' : `Pay ${formatMoney(subtotal, currency)}`}
+          </span>
+          <span aria-hidden="true" className="checkout-note text-[0.95rem] font-semibold">
+            {wrong > 0 ? `${wrong} to fix` : pieces}
           </span>
         </button>
       </div>

@@ -21,6 +21,7 @@ import { PRODUCTS, formatPrice } from '../data/products'
 import { useStillness } from '../hooks/useStillness'
 import { useTilt } from '../hooks/useTilt'
 import { Reveal } from './Motion'
+import { SoundRow } from './MusicDock'
 import '../home.css'
 
 export interface HomeProps {
@@ -262,42 +263,22 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </h2>
       </Cut>
 
-      {/* ── 3 · Desire ─────────────────────────────────────────────────── */}
-      <section aria-label="The weight of silence" className="relative isolate overflow-hidden bg-[#01040d] text-paper">
-        <Reveal variant="wipe" innerClassName="py-[9svh] md:py-0">
-          <img
-            src="/film/campaign-wordmark.webp"
-            alt="The Buddington wordmark in iridescent chrome, arched across a black ground."
-            loading="lazy"
-            decoding="async"
-            width={1500}
-            height={705}
-            className="h-auto w-full"
-          />
-        </Reveal>
-        <Reveal
-          as="p"
-          variant="up"
-          delay={260}
-          className="absolute bottom-6 left-5 z-[1] text-[1.05rem] text-paper/80 sm:left-8 lg:left-10"
-        >
-          A/W 41. The weight of silence.
-        </Reveal>
-      </section>
-
-      {/* ── 4 · Curiosity ──────────────────────────────────────────────────
-          Says texture, so it shows texture: the three cloths, close enough to
-          count the yarn, each one a way into the piece it is cut for. */}
-      <Cut span={1} label="Texture, not logo" className="grid grid-cols-[minmax(0,1fr)] bg-paper text-ink md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="flex flex-col justify-between gap-10 px-5 py-14 sm:px-8 md:py-16 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display film-tall texture-type uppercase">
-            Texture,<br />not<br />logo.
-          </Reveal>
-          <Reveal as="p" variant="up" delay={70} className="max-w-[30rem] text-[1.05rem] leading-relaxed text-mute">
+      {/* ── 3 · Curiosity ──────────────────────────────────────────────────
+          Says texture, so it shows texture: the three cloths edge to edge, each
+          one a way into the piece it is cut for, and the line under them. It
+          follows type, never the wordmark, which would make a liar of it. */}
+      <Cut span={1} label="Texture, not logo" className="flex flex-col bg-paper text-ink">
+        <div className="order-2 px-5 pb-10 pt-9 sm:px-8 md:pb-9 md:pt-8 lg:px-10">
+          <h2 className="texture-type film-display film-tall uppercase" aria-label="Texture, not logo.">
+            <Reveal as="span" variant="up" innerClassName="texture-line">
+              <span>Texture, </span><span>not </span><span>logo.</span>
+            </Reveal>
+          </h2>
+          <p className="mt-5 max-w-[30rem] text-[1.05rem] leading-relaxed text-mute md:mt-6">
             Garments that speak in texture rather than logo, cut on the Cape Town to Tokyo axis.
-          </Reveal>
+          </p>
         </div>
-        <div className="grid min-h-[62svh] grid-cols-3 bg-ink">
+        <div className="order-1 grid min-h-[44svh] flex-1 grid-cols-3 bg-ink">
           {CLOTHS.map((c, i) => (
             <button
               key={c.id}
@@ -308,8 +289,8 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
               <Reveal variant="wipe" delay={i * 90} className="absolute inset-0" innerClassName="absolute inset-0">
                 <img src={`/renders/${c.id}-detail.webp`} alt="" loading="lazy" decoding="async" className={`w-full object-cover ${c.id === 'monolith-knit' ? 'absolute bottom-0 h-[128%]' : 'h-full'}`} style={{ objectPosition: c.at }} />
               </Reveal>
-              <span className="absolute inset-x-0 bottom-0 bg-ink px-3 py-3 sm:px-4">
-                <span className="gauge block text-[clamp(0.95rem,1.7vw,1.6rem)] font-bold leading-tight">{c.cloth}</span>
+              <span className="absolute inset-x-0 bottom-0 min-h-[6.8rem] bg-ink px-3 py-3 min-[380px]:min-h-0 sm:px-5 lg:px-10">
+                <span className="gauge block text-[clamp(1.05rem,1.8vw,1.8rem)] font-bold leading-tight">{c.cloth}</span>
                 <span className="mt-0.5 block text-[0.84rem] text-white/75">{c.piece}</span>
               </span>
             </button>
@@ -317,10 +298,10 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 5 · Amusement ──────────────────────────────────────────────── */}
+      {/* ── 4 · Amusement ──────────────────────────────────────────────── */}
       <Cut span={0.95} label="We are not that serious" className="grid items-center bg-accent-deep text-white md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="z-[1] px-5 pt-16 sm:px-8 md:py-16 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(3rem, 7.4vw, 8rem)' }}>
+        <div className="z-[1] px-5 pt-16 sm:px-8 md:py-16 md:pr-0 lg:pl-10">
+          <Reveal as="h2" variant="up" className="film-display whitespace-nowrap uppercase" style={{ fontSize: 'clamp(3rem, 7.2vw, 8rem)' }}>
             We're<br />not that<br />serious.
           </Reveal>
           <Reveal as="p" variant="up" delay={70} className="mt-6 text-[1.05rem] text-white/90">
@@ -342,30 +323,27 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 6 · Silence ────────────────────────────────────────────────────
-          Authored, not dead scroll: the quiet in front of the peak. */}
-      <div aria-hidden="true" className="h-[60svh] bg-dark-bg" />
-
-      {/* ── 7 · Stillness · PEAK ───────────────────────────────────────────
+      {/* ── 5 · Stillness · PEAK ───────────────────────────────────────────
           The largest span on the page. The last line only appears once the
           visitor has stopped scrolling with the crowd on screen. */}
       <div ref={peakRef} data-still="0">
-        <Cut span={1.4} label="Everyone kept walking" className="bg-dark-bg text-paper">
-          <FilmScene
-            name="crowd"
-            objectPosition="50% 0%"
-            subjectAlt="The same man in a white hoodie with the iridescent wordmark, still, while a crowd walks at him."
-          />
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[3] h-[34%] bg-gradient-to-b from-dark-bg/85 via-dark-bg/40 to-transparent" />
+        <Cut span={1.4} label="Everyone kept walking" className="peak bg-dark-bg text-paper">
+          <div className="peak-film">
+            <FilmScene
+              name="crowd"
+              objectPosition="50% 0%"
+              subjectAlt="The same man in a white hoodie with the iridescent wordmark, still, while a crowd walks at him."
+            />
+            <div className="peak-scrim pointer-events-none absolute z-[1]" />
+          </div>
           {/* Stops short of the hoodie's wordmark: that is the product, and a
               band scrim across it would sell a dimmer garment than the photo. */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[26%] bg-gradient-to-t from-dark-bg/90 via-dark-bg/60 to-transparent" />
 
-          <h2
-            className="film-display absolute inset-x-0 top-0 z-[4] px-5 pt-10 uppercase sm:px-8 lg:px-10"
-            style={{ fontSize: 'clamp(2.4rem, 7.2vw, 7rem)' }}
-          >
-            Everyone kept walking.
+          {/* Beside his head on a wide screen, above it on a tall one. Broken by
+              hand, so it can never run across his face. */}
+          <h2 className="peak-line film-display absolute left-0 top-0 z-[4] uppercase" aria-label="Everyone kept walking.">
+            <span>Everyone </span><span>kept </span><span>walking.</span>
           </h2>
           <p
             className="film-display film-resolve absolute inset-x-0 bottom-0 z-[4] px-5 pb-12 uppercase text-accent-light sm:px-8 lg:px-10"
@@ -376,25 +354,64 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </Cut>
       </div>
 
-      {/* ── 8 · Warmth ─────────────────────────────────────────────────────
-          One city on each side, and the bag between them. */}
-      <Cut span={0.9} label="Cape Town to Tokyo, hand to hand" className="handoff flex flex-col justify-between text-ink">
-        <h2 className="film-display flex flex-wrap justify-between gap-x-10 px-5 pt-12 uppercase sm:px-8 lg:px-10" style={{ fontSize: 'clamp(2.6rem, 8.6vw, 9.4rem)' }}>
-          <Reveal as="span" variant="up">Cape Town</Reveal>{' '}
-          <Reveal as="span" variant="up" delay={110} className="ml-auto">to Tokyo</Reveal>
-        </h2>
+      {/* ── 6 · Warmth ─────────────────────────────────────────────────────
+          One city on each side, and the bag between them. The photograph is the
+          whole section; its backdrop runs on upwards to make room for the line. */}
+      <section aria-label="Cape Town to Tokyo, hand to hand" className="handoff relative isolate overflow-hidden text-ink">
         <img
           src="/film/campaign-handoff.webp"
           alt="A Buddington bag passed from a hand in a wax-print sleeve to a hand in a black leather glove."
           loading="lazy"
           decoding="async"
           width={1294}
-          height={752}
+          height={1082}
           className="handoff-plate"
         />
-      </Cut>
+        <h2 className="handoff-line film-display relative flex flex-wrap justify-between px-5 uppercase sm:flex-nowrap sm:px-8 lg:px-10">
+          <Reveal as="span" variant="up">Cape Town</Reveal>{' '}
+          <Reveal as="span" variant="up" delay={110} className="ml-auto">to Tokyo</Reveal>
+        </h2>
+      </section>
 
-      {/* ── 9 · Appetite ───────────────────────────────────────────────────
+      {/* ── 7 · Desire ─────────────────────────────────────────────────────
+          The mark he wore, the mark on the bag, and now the mark alone, in its
+          two materials: fleece and glass. Each is shown whole, or it is noise. */}
+      <section aria-label="The weight of silence" className="grid overflow-hidden bg-[#01040d] text-paper md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <Reveal variant="wipe">
+          <img
+            src="/film/campaign-folds.webp"
+            alt="BUDDINGTON in tall letters, cut into a photograph of folded white hoodies."
+            loading="lazy"
+            decoding="async"
+            width={1436}
+            height={1738}
+            className="h-auto w-full"
+          />
+        </Reveal>
+        <div className="relative grid content-center py-16 md:py-0">
+          <Reveal variant="wipe" delay={120}>
+            <img
+              src="/film/campaign-wordmark.webp"
+              alt="The Buddington wordmark in iridescent glass, arched across a black ground."
+              loading="lazy"
+              decoding="async"
+              width={1500}
+              height={705}
+              className="glass-mark h-auto w-full"
+            />
+          </Reveal>
+          <Reveal
+            as="p"
+            variant="up"
+            delay={260}
+            className="absolute bottom-6 left-5 z-[1] text-[1.05rem] text-paper/80 sm:left-8 lg:left-10"
+          >
+            A/W 41. The weight of silence.
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ── 8 · Appetite ───────────────────────────────────────────────────
           The collection on one rail, every piece at the same scale. The one
           you reach for gets the room. */}
       <Cut span={1} label="Six pieces" className="flex flex-col bg-fog text-ink">
@@ -419,7 +436,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </ul>
       </Cut>
 
-      {/* ── 10 · Play ──────────────────────────────────────────────────────
+      {/* ── 9 · Play ──────────────────────────────────────────────────────
           Not an illustration of the experience: a frame out of it. */}
       <Cut span={1} label="Put it in a gale" className="flex flex-col justify-between bg-ink text-white">
         <GaleFilm />
@@ -435,7 +452,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 11 · Intrigue ──────────────────────────────────────────────────
+      {/* ── 10 · Intrigue ──────────────────────────────────────────────────
           The jacket is already here. It carries the same print as the wall, in
           register, so while the page is still there is nothing to see. */}
       <Cut span={1} label="Ghost" className="flex items-end bg-ink text-white">
@@ -453,24 +470,37 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </div>
       </Cut>
 
-      {/* ── 12 · Decision ──────────────────────────────────────────────────
+      {/* ── 11 · Decision ──────────────────────────────────────────────────
           The last cut is the action, at full bleed, and it holds. No footer
-          after it: an ending that turns into a footer is not an ending. */}
+          after it: an ending that turns into a footer is not an ending. The
+          small print and, on phones, the sound control sit on its own ground. */}
       <Cut span={1} label="Shop the collection" className="flex flex-col justify-between bg-accent-deep text-white">
-        <div className="px-5 pt-20 sm:px-8 lg:px-10">
-          <button
-            onClick={() => onNavigate('shop')}
-            aria-label="Shop the collection"
-            className="film-display group block text-left uppercase leading-[0.86] transition-transform duration-150 active:scale-[0.99] max-sm:[font-stretch:88%]"
-            style={{ fontSize: 'clamp(2.5rem, 12.5vw, 13rem)' }}
-          >
-            Shop the<br />collection<br />
-            <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-[0.18em]">→</span>
-          </button>
+        <div className="px-5 pb-16 pt-16 sm:px-8 md:pt-20 lg:px-10">
+          <div className="final-type">
+            <button
+              onClick={() => onNavigate('shop')}
+              aria-label="Shop the collection"
+              className="film-display group block text-left uppercase leading-[0.86] transition-transform duration-150 active:scale-[0.99]"
+            >
+              Shop the<br />
+              <span className="whitespace-nowrap">
+                collection{' '}
+                <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-[0.12em]">→</span>
+              </span>
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-2 px-5 pb-8 pr-20 text-[0.95rem] text-white/90 sm:px-8 sm:pr-24 lg:px-10">
-          <p>Six pieces. A/W 41. Est. Cape Town MCMLXXXIV.</p>
-          <p className="font-jp">バディントン</p>
+        <div>
+          <div className="grid gap-x-10 gap-y-2 px-5 pb-7 text-[0.95rem] leading-relaxed text-white sm:px-8 lg:grid-cols-[1fr_auto] lg:items-end lg:px-10 lg:pb-8">
+            <p className="max-w-[46rem]">
+              The photographs are from the campaign and show pieces that are not for sale here. The
+              six pieces are digital samples, rendered from their own sewing patterns.
+            </p>
+            <p className="flex flex-wrap gap-x-6 gap-y-1">
+              A/W 41. Est. Cape Town MCMLXXXIV <span className="font-jp" lang="ja">バディントン</span>
+            </p>
+          </div>
+          <SoundRow pad="px-5 sm:px-8" />
         </div>
       </Cut>
     </div>

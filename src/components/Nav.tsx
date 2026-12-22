@@ -1,13 +1,17 @@
 // FILE: src/components/Nav.tsx
 // The one bar. Ink, square, cut into cells by hairlines, the same on every
 // page. The cell for the current page is a solid cobalt block with its type
-// open; the rest sit closed and open under the pointer. No menu: every control
-// stays on screen from 320px up, because the width axis can close far enough.
+// open; the rest sit closed, in white, and open under the pointer. No other
+// word takes a colour: in a bar, colour means "you are here". No menu: every
+// control stays on screen from 320px up, because the width axis can close far
+// enough. From 768px the sound control is a cell too, except in the field,
+// where it hangs in the corner of the picture.
 // No router: this switches App's view state.
 
 import { useEffect, useRef, useState } from 'react'
 import type { View } from '../types'
 import { useCart } from '../cart/CartContext'
+import { SoundCell } from './MusicDock'
 
 export interface NavProps {
   view: View
@@ -42,17 +46,15 @@ interface NavCellProps {
   current: boolean
   onClick: () => void
   word: string
-  /** The page's own next step, picked out in periwinkle (home only). */
-  next?: boolean
 }
 
-function NavCell({ current, onClick, word, next = false }: NavCellProps) {
+function NavCell({ current, onClick, word }: NavCellProps) {
   const ground = current ? 'bg-accent-deep text-white' : 'hover:bg-white/10'
   return (
     <button
       onClick={onClick}
       aria-current={current ? 'page' : undefined}
-      className={`${CELL} ${ground} ${next ? 'text-accent-light' : ''}`}
+      className={`${CELL} ${ground}`}
     >
       <span data-hold={word} className="nav-word gauge-hold">
         <span className={`gauge whitespace-nowrap ${current ? 'gauge-on' : ''}`}>{word}</span>
@@ -79,25 +81,27 @@ export function Nav({ view, onNavigate }: NavProps) {
           </span>
         </button>
 
-        <nav aria-label="Site" className="ml-auto flex items-stretch">
-          <NavCell
-            word="Collection"
-            current={view === 'shop' || view === 'product'}
-            next={view === 'home'}
-            onClick={() => onNavigate('shop')}
-          />
-          <NavCell word="Ghost" current={view === 'ghost'} onClick={() => onNavigate('ghost')} />
-          <NavCell word="Experience" current={view === 'experience'} onClick={() => onNavigate('experience')} />
-          <button
-            onClick={open}
-            aria-label={`Open bag, ${count} item${count === 1 ? '' : 's'}`}
-            className={`${CELL} nav-bag justify-center gap-[0.35em] md:min-w-[6rem] ${
-              count > 0 ? 'bg-paper text-ink hover:bg-accent-light' : 'hover:bg-white/10'
-            } ${bump ? 'bump' : ''}`}
-          >
-            Bag{count > 0 && <span className="tabular-nums">{count}</span>}
-          </button>
-        </nav>
+        <div className="ml-auto flex items-stretch">
+          {view !== 'experience' && <SoundCell />}
+          <nav aria-label="Site" className="flex items-stretch">
+            <NavCell
+              word="Collection"
+              current={view === 'shop' || view === 'product'}
+              onClick={() => onNavigate('shop')}
+            />
+            <NavCell word="Ghost" current={view === 'ghost'} onClick={() => onNavigate('ghost')} />
+            <NavCell word="Experience" current={view === 'experience'} onClick={() => onNavigate('experience')} />
+            <button
+              onClick={open}
+              aria-label={`Open bag, ${count} item${count === 1 ? '' : 's'}`}
+              className={`${CELL} nav-bag justify-center gap-[0.35em] md:min-w-[6rem] ${
+                count > 0 ? 'bg-paper text-ink hover:bg-accent-light' : 'hover:bg-white/10'
+              } ${bump ? 'bump' : ''}`}
+            >
+              Bag{count > 0 && <span className="tabular-nums">{count}</span>}
+            </button>
+          </nav>
+        </div>
       </div>
       {/* Reading progress. scaleX comes from --sp on the scroll container
           (useScrollChrome), so it costs no renders. */}
