@@ -4,7 +4,7 @@
 // width axis is driven by the air speed actually reaching the garment.
 
 import { useEffect, useRef, useState } from 'react'
-import type { MutableRefObject } from 'react'
+import type { KeyboardEvent, MutableRefObject } from 'react'
 import type { DayNight, Weather } from '../types'
 import type { Garment } from '../data/garments'
 import { useCart } from '../cart/CartContext'
@@ -105,6 +105,17 @@ export function UI(p: UIProps) {
   const step = (by: number) => p.onGarmentChange(p.garments[(i + by + p.garments.length) % p.garments.length].id)
   const on = p.windStrength > 0
 
+  // One tab stop for the weather; the arrows move along it.
+  const onWeatherKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!by || !(e.target instanceof HTMLElement) || e.target.getAttribute('role') !== 'radio') return
+    e.preventDefault()
+    const at = WEATHERS.findIndex(w => w.id === p.weather)
+    const next = (at + by + WEATHERS.length) % WEATHERS.length
+    p.onWeatherChange(WEATHERS[next].id)
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
+  }
+
   return (
     <section className="xp-strip" aria-label="Controls" data-flight-ignore>
       <div className="xp-cell xp-name">
@@ -152,13 +163,14 @@ export function UI(p: UIProps) {
         </div>
       ) : (
         <div className="xp-cell xp-controls">
-          <div className="xp-weather" role="radiogroup" aria-label="Weather">
+          <div className="xp-weather" role="radiogroup" aria-label="Weather" onKeyDown={onWeatherKey}>
             {WEATHERS.map(w => (
               <button
                 key={w.id}
                 type="button"
                 role="radio"
                 aria-checked={p.weather === w.id}
+                tabIndex={p.weather === w.id ? 0 : -1}
                 className="ring-in"
                 onClick={() => p.onWeatherChange(w.id)}
               >

@@ -35,7 +35,7 @@ function useBagBump(count: number): boolean {
 
 const CELL =
   'gauge-host ring-in flex min-w-[2.75rem] shrink-0 items-center border-l border-white/20 px-[7px] ' +
-  'min-[360px]:px-[9px] sm:px-4 lg:px-6 text-[0.8rem] min-[360px]:text-[0.86rem] sm:text-[1rem] ' +
+  'min-[360px]:px-[8.5px] md:px-4 lg:px-6 text-[0.8rem] min-[360px]:text-[0.86rem] md:text-[1rem] ' +
   'font-bold uppercase tracking-[-0.01em] transition-colors duration-150'
 
 interface NavCellProps {
@@ -72,9 +72,9 @@ export function Nav({ view, onNavigate }: NavProps) {
           onClick={() => onNavigate('home')}
           aria-label="Buddington, home"
           aria-current={view === 'home' ? 'page' : undefined}
-          className="gauge-host ring-in flex shrink-0 items-center pl-2.5 pr-2 min-[360px]:pl-4 sm:px-6 lg:px-10"
+          className="gauge-host ring-in flex shrink-0 items-center pl-2.5 pr-2 min-[360px]:pl-4 md:px-6 lg:px-10"
         >
-          <span className="nav-mark gauge text-[0.86rem] font-extrabold uppercase tracking-[-0.02em] min-[360px]:text-[0.95rem] sm:text-[1.35rem]">
+          <span className="nav-mark gauge text-[0.86rem] font-extrabold uppercase tracking-[-0.02em] min-[360px]:text-[0.95rem] md:text-[1.35rem]">
             Buddington
           </span>
         </button>
@@ -91,7 +91,7 @@ export function Nav({ view, onNavigate }: NavProps) {
           <button
             onClick={open}
             aria-label={`Open bag, ${count} item${count === 1 ? '' : 's'}`}
-            className={`${CELL} nav-bag justify-center gap-[0.35em] sm:min-w-[6rem] ${
+            className={`${CELL} nav-bag justify-center gap-[0.35em] md:min-w-[6rem] ${
               count > 0 ? 'bg-paper text-ink hover:bg-accent-light' : 'hover:bg-white/10'
             } ${bump ? 'bump' : ''}`}
           >

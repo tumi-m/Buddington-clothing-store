@@ -167,10 +167,17 @@
 }
 /* A phone on its side: give the picture the height. */
 @media (max-height: 520px) {
-  .xp-foot, .xp-pieces { display: none; }
-  .xp-strip { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .xp-foot, .xp-rail { display: none; }
+  .xp-strip { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr); }
+  /* No room for the rail, but the two arrows still walk it. */
+  .xp-pieces { grid-column: auto; grid-row: auto; order: 0; grid-template-columns: auto auto; border-block: 0; border-left: 1px solid rgb(255 255 255 / 0.2) !important; }
+  .xp-controls, .xp-log { order: 0; border-left: 1px solid rgb(255 255 255 / 0.2) !important; }
   .xp-title { font-size: 1.4rem; }
   .xp-cell { padding-block: 0.4rem; }
+}
+@media (max-height: 520px) and (max-width: 760px) {
+  .xp-code { display: none; }
+  .xp-cell:first-child { padding-inline: 1rem 0.75rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

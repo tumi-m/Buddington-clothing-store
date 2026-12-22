@@ -185,7 +185,7 @@ h1, h2, h3 {
   .nav-word, .nav-bag { font-stretch: 70%; --calm: 70%; --gale: 70%; }
   .nav-mark { --calm: 74%; --gale: 74%; }
 }
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .nav-word { --calm: 72%; --gale: 114%; }
   .nav-mark { --calm: 108%; --gale: 125%; }
   .nav-bag  { font-stretch: 100%; }
