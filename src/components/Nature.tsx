@@ -28,7 +28,7 @@ const LEAF_LIGHT = /* glsl */ `
     RE_Direct_Physical(L, P, N, V, cN, m, r);
     float through = pow(clamp(dot(-V, L.direction) * 0.5 + 0.5, 0.0, 1.0), 5.0);
     float wrap = clamp(0.5 - 0.5 * dot(N, L.direction), 0.0, 1.0);
-    r.directDiffuse += L.color * m.diffuseColor * vec3(1.05, 1.12, 0.55) * (through * 0.55 + wrap * 0.13) * vThrough;
+    r.directDiffuse += L.color * m.diffuseColor * vec3(1.05, 1.12, 0.55) * (through * 0.42 + wrap * 0.10) * vThrough;
   }
   #undef RE_Direct
   #define RE_Direct RE_Direct_Leaf
@@ -41,8 +41,8 @@ export function Nature({ quality }: NatureProps) {
       <NearBank />
       <Suspense fallback={null}>
         <Ground />
-        <Grass count={quality === 'high' ? 62000 : 22000} span={15} />
-        <Grass count={quality === 'high' ? 34000 : 12000} span={52} coarse />
+        <Grass count={quality === 'high' ? 15000 : 7000} span={11.5} />
+        <Grass count={quality === 'high' ? 24000 : 9000} span={44} coarse />
         <Flora quality={quality} />
       </Suspense>
       <Fauna />
@@ -114,13 +114,18 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
   const { geometry, material } = useMemo(() => {
     blade.colorSpace = THREE.SRGBColorSpace
     blade.anisotropy = 4
+    // One instance is a tuft: seven blades that share a root and little else.
     const SEG = coarse ? 2 : 4
+    const TUFT = 7
     const pos: number[] = []
     const idx: number[] = []
-    for (let i = 0; i <= SEG; i++) {
-      const t = i / SEG
-      pos.push(-1, t, 0, 1, t, 0)
-      if (i < SEG) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2)
+    for (let k = 0; k < TUFT; k++) {
+      const o = pos.length / 3
+      for (let i = 0; i <= SEG; i++) {
+        const t = i / SEG
+        pos.push(-1, t, k, 1, t, k)
+        if (i < SEG) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2, o + i * 2 + 3, o + i * 2 + 2)
+      }
     }
     const g = new THREE.InstancedBufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -152,13 +157,15 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+1.), f.x), f.y); }`)
         .replace('#include <uv_vertex>', `
           vec2 base = aAt.xy;
-          float r1 = aAt.z, r2 = aAt.w, t = position.y;
+          float t = position.y, leaf = position.z;
+          float r1 = fract(aAt.z + leaf * .6180), r2 = fract(aAt.w + leaf * .7548);
           float r3 = fract(r1 * 57.31), r4 = fract(r2 * 91.7);
-          vec2 clump = floor(base * 1.7) / 1.7;
           float cl = nn(base * 1.1 + 3.), big = nn(base * .27 + 8.);
-          base += (vec2(r3, r4) - .5) * .16;
+          vec2 fan = vec2(cos(leaf * 2.4 + aAt.z * 6.28), sin(leaf * 2.4 + aAt.z * 6.28));
+          base += fan * ${coarse ? '.13' : '.045'} * (.25 + r3);
           float y0 = groundAt(base);
-          float ht = mix(.10, .34, cl * cl) * (.62 + .76 * r1) + .10 * big * step(.72, r2);
+          float cl2 = nn(base * 3.1 + 11.);
+          float ht = mix(.07, .40, cl * cl * (.45 + .9 * cl2)) * (.50 + .85 * r1) + .16 * big * step(.86, r2);
           ${coarse ? 'ht *= 1.18;' : ''}
           // Trodden where the wearer stands: two feet and nothing else.
           float feet = min(length((base - vec2(.105, .05)) * vec2(1.15, .72)), length((base - vec2(-.105, .02)) * vec2(1.15, .72)));
@@ -174,21 +181,21 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
           float lean = .22 + .55 * r4;
           float yaw = r2 * 6.2831;
           vec2 face = vec2(cos(yaw), sin(yaw));
-          vec2 own = vec2(-face.y, face.x) * lean;
+          vec2 own = mix(vec2(-face.y, face.x), fan, .6) * lean;
           vec2 bend = own + WIND_DIR * (wind * (1.0 + .5 * r1) + flick);
           bend += (vec2(r1, r3) - .5) * (1. - tread) * 3.2;
           float b = length(bend);
           vec2 bd = bend / max(b, 1e-4);
           float th = min(b, 1.45) * t;
           vec3 spine = vec3(bd.x * ht * t * sin(th * .72), ht * t * cos(th * .72), bd.y * ht * t * sin(th * .72));
-          float w = ${coarse ? '.0085' : '.0034'} * (.75 + .6 * r3);
+          float w = ${coarse ? '.0080' : '.0031'} * (.75 + .6 * r3);
           vec3 bladePos = vec3(base.x, y0 - .012, base.y) + spine + vec3(face.x, 0., face.y) * position.x * w;
           vec3 along = normalize(vec3(bd.x * sin(th), cos(th), bd.y * sin(th)));
           vec3 bladeN = normalize(cross(vec3(face.x, 0., face.y), along));
           vT = t;
           vThrough = smoothstep(.05, .7, t);
-          float dry = smoothstep(.42, .78, big * .75 + r2 * .4);
-          vTint = mix(vec3(.80, 1.02, .58), vec3(1.30, 1.12, .66), dry) * mix(.72, 1.12, cl);
+          float dry = smoothstep(.62, .98, big * .72 + r2 * .42);
+          vTint = mix(mix(vec3(.34, .60, .24), vec3(.62, .86, .34), cl2), vec3(1.10, .93, .56), dry) * mix(.62, 1.10, cl);
           float row = floor(r3 * 2. + dry * 1.99);
           vMapUv = vec2(.02 + t * .96, (row + .5 + position.x * .46) / 4.);`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(bladeN * sign(dot(bladeN, cameraPosition - bladePos)), vec3(0., 1., 0.), .55));')
@@ -198,7 +205,7 @@ function Grass({ count, span, coarse = false }: { count: number; span: number; c
         .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
         .replace('#include <map_fragment>', `
           #include <map_fragment>
-          diffuseColor.rgb *= vTint * mix(.20, 1.12, smoothstep(0., .75, vT)) * mix(1., .72, uWet);
+          diffuseColor.rgb *= vTint * mix(.10, 1.10, smoothstep(0., .85, vT)) * mix(1., .72, uWet);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .85, .92), uSnow * smoothstep(.45, .95, vT) * .82);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .28, uWet);')
         // Both faces of a blade are lit by the same soft normal.

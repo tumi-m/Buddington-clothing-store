@@ -14,7 +14,7 @@ import { Nature } from './Nature'
 import { SkyDome } from './SkyDome'
 import { WeatherParticles } from './WeatherParticles'
 import { clock } from '../world/clock'
-import { advanceMood, live, moodFor, resetMood, SUN_DIR } from '../world/mood'
+import { advanceMood, KEY_DIR, live, moodFor, resetMood } from '../world/mood'
 import { advanceWind, airspeed } from '../world/wind'
 import type { DayNight, Weather } from '../types'
 
@@ -47,7 +47,8 @@ export function Scene(p: SceneProps) {
   }, [scene, fog])
 
   // Everything downstream reads this frame's wind and light, so it goes first.
-  useFrame(({ gl }, dt) => {
+  useFrame(({ gl, camera }, dt) => {
+    if (import.meta.env.DEV) Object.assign(clock, { gl, camera, scene })
     const d = Math.min(dt, 0.05)
     for (let i = 0; i < clock.steps; i++) {
       advanceMood(goal, d)
@@ -74,7 +75,7 @@ export function Scene(p: SceneProps) {
       <SkyDome detail={p.quality === 'high' ? 5 : 4} />
       <directionalLight
         ref={sun}
-        position={[SUN_DIR.x * 14, SUN_DIR.y * 14 + 0.4, SUN_DIR.z * 14]}
+        position={[KEY_DIR.x * 14, KEY_DIR.y * 14, KEY_DIR.z * 14]}
         castShadow
         shadow-mapSize={[map, map]}
         shadow-camera-left={-5}

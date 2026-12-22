@@ -28,8 +28,8 @@ export interface Sample {
 const SAMPLES: Record<string, Sample> = {
   'obsidian-coat': {
     file: 'obsidian-coat', weave: 'melton', cloth: { weight: 0.62, body: 0.75 },
-    outer: '#1b1c20', lining: '#57504a', trim: '#1b1c20', rib: '#1b1c20', tape: '#1b1c20', metal: '#0f0f10',
-    roughness: 0.92, sheen: 0.55, heather: 0.34,
+    outer: '#292a30', lining: '#6a6058', trim: '#292a30', rib: '#292a30', tape: '#292a30', metal: '#0f0f10',
+    roughness: 0.92, sheen: 0.9, heather: 0.34,
   },
   'void-jacket': {
     file: 'void-jacket', weave: 'shell', cloth: { weight: 0.24, body: 0.42 },

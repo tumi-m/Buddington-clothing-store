@@ -1,0 +1,121 @@
+/* FILE: src/home.css
+   Home only. Everything that reacts to scrolling reads --sv (0..1, how hard)
+   and --sd (which way) from useStillness, and is at rest when they are 0. */
+
+.btn-on-dark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  background: #fff;
+  color: #0b0d12;
+  font-weight: 700;
+  font-stretch: 88%;
+  transition: background-color 150ms, font-stretch 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.btn-on-dark:hover { background: #8ea0ff; font-stretch: 104%; }
+
+/* ── The line that is late ───────────────────────────────────────────────── */
+.film-display.rush-type { font-stretch: calc(116% - var(--sv, 0) * 52%); }
+.rush-type > span {
+  display: block;
+  white-space: nowrap;
+  font-size: clamp(2.6rem, 11.4vw, 13rem);
+  line-height: 0.88;
+}
+
+/* The same family with the width let all the way in: for the lines that talk
+   about cloth and cover rather than about the street. */
+.film-display.film-tall { font-stretch: 62%; letter-spacing: -0.025em; line-height: 0.84; }
+
+/* ── Cloth ───────────────────────────────────────────────────────────────── */
+.cloth { --calm: 70%; --gale: 112%; }
+.cloth + .cloth { border-left: 1px solid rgb(255 255 255 / 0.35); }
+
+/* ── Hand to hand ────────────────────────────────────────────────────────── */
+.handoff { background: linear-gradient(#cfd2d8, #cbced5 40%, #bfc6cd); }
+.handoff-plate {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 74svh;
+  object-fit: cover;
+  mask-image: linear-gradient(transparent, #000 14%);
+  -webkit-mask-image: linear-gradient(transparent, #000 14%);
+}
+@media (max-width: 767px) {
+  .handoff-plate { height: 48svh; }
+}
+
+/* ── The rail ────────────────────────────────────────────────────────────── */
+.lineup { display: flex; min-height: 30rem; }
+.lineup-piece {
+  --calm: 64%;
+  --gale: 106%;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  transition: flex-grow 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lineup-piece > button { position: absolute; inset: 0; width: 100%; text-align: left; }
+.lineup-piece img {
+  position: absolute;
+  left: 50%;
+  bottom: 4.6rem;
+  height: calc(100% - 4.6rem);
+  width: auto;
+  max-width: none;
+  transform: translateX(-50%);
+}
+.lineup-cap {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 0.15rem;
+  height: 4.6rem;
+  align-content: center;
+  padding: 0 1rem;
+  border-top: 1px solid #0b0d12;
+  font-size: 0.95rem;
+}
+.lineup-cap > :first-child { font-size: clamp(1.1rem, 1.6vw, 1.7rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.05; white-space: nowrap; }
+@media (hover: hover) {
+  .lineup-piece:hover { flex-grow: 1.7; z-index: 1; }
+}
+.lineup-piece:focus-within { flex-grow: 1.7; z-index: 1; }
+@media (max-width: 900px) {
+  .lineup { overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 0; min-height: 62svh; }
+  .lineup-piece, .lineup-piece:hover, .lineup-piece:focus-within { flex: 0 0 min(66vw, 19rem); scroll-snap-align: start; }
+  .lineup-piece { --calm: 84%; }
+}
+
+/* ── Hidden in the print ─────────────────────────────────────────────────── */
+.hide-wall,
+.hide-jacket > div {
+  background: #e6e5e1 url('/world/dazzle.webp') 0 0 / 620px;
+}
+.hide-wall { position: absolute; inset: 0; }
+.hide-jacket {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask: url('/renders/ghost-01-front.webp') no-repeat calc(100% - 4vw) 44% / auto 122%;
+  mask: url('/renders/ghost-01-front.webp') no-repeat calc(100% - 4vw) 44% / auto 122%;
+}
+/* Larger than its frame so it can slide, and offset by the same amount so that
+   at rest it lands exactly on the wall behind it. */
+.hide-jacket > div {
+  position: absolute;
+  inset: -124px;
+  background-position: 124px 124px;
+  transform: translate3d(calc(var(--sv, 0) * -112px), calc(var(--sv, 0) * var(--sd, 1) * 58px), 0);
+}
+@media (max-width: 767px) {
+  .hide-wall, .hide-jacket > div { background-size: 420px; }
+  .hide-jacket { -webkit-mask-position: 50% 6%; mask-position: 50% 6%; -webkit-mask-size: auto 78%; mask-size: auto 78%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hide-jacket > div { transform: translate3d(34px, 22px, 0); }
+  .lineup-piece, .btn-on-dark { transition: none; }
+}

@@ -10,7 +10,8 @@
 // cut from the brand's own photographs: a clean crowd plate, a motion-streaked
 // copy of it, and the man as a real alpha cutout. Scroll hard and the crowd
 // smears and drifts while he stays sharp; stop and the street freezes. In the
-// peak, holding still is what reveals the last line.
+// peak, holding still is what reveals the last line; in the Ghost section it is
+// what hides the jacket.
 // Sacred Red: none on this screen.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -19,14 +20,15 @@ import type { View } from '../types'
 import { PRODUCTS, formatPrice } from '../data/products'
 import { useStillness } from '../hooks/useStillness'
 import { useTilt } from '../hooks/useTilt'
-import { Reveal, WordReveal } from './Motion'
+import { Reveal } from './Motion'
+import '../home.css'
 
 export interface HomeProps {
   onNavigate: (v: View) => void
   onOpenProduct: (id: string) => void
 }
 
-/** Section frame for one cut. `span` is its height in viewport-heights. */
+/** Section frame for one cut. `span` is its height in screens, less the bar. */
 function Cut({
   span,
   className = '',
@@ -42,7 +44,7 @@ function Cut({
     <section
       aria-label={label}
       className={`relative isolate overflow-hidden ${className}`}
-      style={{ minHeight: `max(${Math.round(span * 100)}svh, ${Math.round(span * 520)}px)` }}
+      style={{ minHeight: `max(calc(${span} * (100svh - 4rem)), ${Math.round(span * 520)}px)` }}
     >
       {children}
     </section>
@@ -96,7 +98,8 @@ function FilmScene({
         aria-hidden="true"
         className="film-plane"
         style={pos}
-        fetchPriority={name === 'street' ? 'high' : 'auto'}
+        // React 18 only passes this attribute through in lower case.
+        {...{ fetchpriority: name === 'street' ? 'high' : 'auto' }}
         loading={name === 'street' ? 'eager' : 'lazy'}
         decoding="async"
       />
@@ -134,6 +137,34 @@ function FilmScene({
         decoding="async"
       />
     </>
+  )
+}
+
+/** The three cloths the copy names, and the piece each is cut for. */
+const CLOTHS = [
+  { id: 'obsidian-coat', cloth: 'Wool melton', piece: 'Obsidian Coat' },
+  { id: 'monolith-knit', cloth: 'Heavy merino', piece: 'Monolith Knit' },
+  { id: 'verge-overshirt', cloth: 'Waxed cotton', piece: 'Verge Overshirt' },
+] as const
+
+/** A few seconds recorded from the experience. Plays only while on screen, and
+ *  not at all under reduced motion, where the poster frame stands in for it. */
+function GaleFilm() {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const v = ref.current
+    if (!v || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) void v.play().catch(() => undefined)
+      else v.pause()
+    }, { rootMargin: '15% 0px' })
+    io.observe(v)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <video ref={ref} className="film-plane" muted loop playsInline preload="none" poster="/film/gale-poster.webp" aria-hidden="true" tabIndex={-1}>
+      <source src="/film/gale.mp4" type="video/mp4" />
+    </video>
   )
 }
 
@@ -213,100 +244,99 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
           </p>
           <button
             onClick={() => onNavigate('shop')}
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-paper px-6 py-3 text-[0.95rem] font-semibold text-ink transition-transform duration-150 hover:bg-accent-light active:scale-[0.97] focus-visible:outline-accent-light"
+            className="mt-6 btn-on-dark"
           >
-            Shop the collection <span aria-hidden="true">→</span>
+            Shop the collection
           </button>
         </div>
       </section>
 
-      {/* ── 2 · Impatience ─────────────────────────────────────────────── */}
-      <Cut span={0.8} label="Everyone is late for something" className="flex items-center bg-paper text-ink">
-        <div className="w-full px-5 py-20 sm:px-8 lg:px-10">
-          <WordReveal
-            as="h2"
-            text="Everyone is late for something."
-            stagger={55}
-            className="film-display block max-w-[14ch] uppercase"
-            style={{ fontSize: 'clamp(2.9rem, 9vw, 9rem)' }}
-          />
-        </div>
+      {/* ── 2 · Impatience ─────────────────────────────────────────────────
+          The line is in a hurry too: scroll and it is squeezed, stop and it
+          opens to its full width. Broken by hand so the squeeze never re-wraps. */}
+      <Cut span={0.86} label="Everyone is late for something" className="flex items-center bg-paper text-ink">
+        <h2 className="rush-type film-display w-full px-5 py-16 uppercase sm:px-8 lg:px-10" aria-label="Everyone is late for something.">
+          <span aria-hidden="true">Everyone is</span>
+          <span aria-hidden="true">late for</span>
+          <span aria-hidden="true">something.</span>
+        </h2>
       </Cut>
 
       {/* ── 3 · Desire ─────────────────────────────────────────────────── */}
-      <Cut span={1} label="The weight of silence" className="bg-dark-bg text-paper">
-        <Reveal variant="wipe" className="absolute inset-0" innerClassName="absolute inset-0">
+      <section aria-label="The weight of silence" className="relative isolate overflow-hidden bg-[#01040d] text-paper">
+        <Reveal variant="wipe" innerClassName="py-[9svh] md:py-0">
           <img
-            src="/film/wordmark.webp"
+            src="/film/campaign-wordmark.webp"
             alt="The Buddington wordmark in iridescent chrome, arched across a black ground."
             loading="lazy"
             decoding="async"
-            className="film-plane"
-            style={{ objectPosition: '50% 38%' }}
+            width={1500}
+            height={705}
+            className="h-auto w-full"
           />
         </Reveal>
         <Reveal
           as="p"
           variant="up"
           delay={260}
-          className="absolute bottom-8 right-5 z-[1] text-right text-[1rem] text-paper/80 sm:right-8 lg:right-10"
+          className="absolute bottom-6 left-5 z-[1] text-[1.05rem] text-paper/80 sm:left-8 lg:left-10"
         >
           A/W 41. The weight of silence.
         </Reveal>
-      </Cut>
+      </section>
 
-      {/* ── 4 · Curiosity ──────────────────────────────────────────────── */}
-      <Cut span={1} label="Texture, not logo" className="grid items-center bg-paper-2 text-ink md:grid-cols-12">
-        <div className="px-5 pb-10 pt-20 sm:px-8 md:col-span-6 md:py-24 lg:col-span-5 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(2.6rem, 6vw, 5.5rem)' }}>
-            Texture, not logo.
+      {/* ── 4 · Curiosity ──────────────────────────────────────────────────
+          Says texture, so it shows texture: the three cloths, close enough to
+          count the yarn, each one a way into the piece it is cut for. */}
+      <Cut span={1} label="Texture, not logo" className="grid grid-cols-[minmax(0,1fr)] bg-paper text-ink md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="flex flex-col justify-between gap-10 px-5 py-14 sm:px-8 md:py-16 lg:px-10">
+          <Reveal as="h2" variant="up" className="film-display film-tall uppercase" style={{ fontSize: 'clamp(4.6rem, 12.4vw, 14rem)' }}>
+            Texture,<br />not<br />logo.
           </Reveal>
-          <Reveal as="p" variant="up" delay={70} className="mt-6 max-w-[34rem] text-[1.05rem] leading-relaxed text-mute">
-            Weighted wool melton. Heavy-gauge merino. Waxed cotton. Garments that speak in
-            texture rather than logo, cut on the Cape Town to Tokyo axis.
-          </Reveal>
-          <Reveal variant="up" delay={140} className="mt-8">
-            <button
-              onClick={() => onNavigate('shop')}
-              className="text-[0.95rem] font-semibold text-accent-deep underline decoration-2 underline-offset-[6px] transition-colors duration-150 hover:text-ink"
-            >
-              Shop the collection
-            </button>
+          <Reveal as="p" variant="up" delay={70} className="max-w-[30rem] text-[1.05rem] leading-relaxed text-mute">
+            Garments that speak in texture rather than logo, cut on the Cape Town to Tokyo axis.
           </Reveal>
         </div>
-        <Reveal variant="up" delay={120} className="h-full md:col-span-6 md:col-start-7 lg:col-span-6 lg:col-start-7">
-          <img
-            src="/film/poster.webp"
-            alt="Folded white hoodies seen through tall slats that spell Buddington."
-            loading="lazy"
-            decoding="async"
-            className="h-[70svh] w-full object-cover md:h-[100svh]"
-            style={{ objectPosition: '50% 40%' }}
-          />
-        </Reveal>
+        <div className="grid min-h-[62svh] grid-cols-3 bg-ink">
+          {CLOTHS.map((c, i) => (
+            <button
+              key={c.id}
+              onClick={() => onOpenProduct(c.id)}
+              aria-label={`${c.cloth}. See the ${c.piece}`}
+              className="gauge-host ring-in cloth relative overflow-hidden text-left text-white"
+            >
+              <Reveal variant="wipe" delay={i * 90} className="absolute inset-0" innerClassName="absolute inset-0">
+                <img src={`/renders/${c.id}-detail.webp`} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+              </Reveal>
+              <span className="absolute inset-x-0 bottom-0 bg-ink px-3 py-3 sm:px-4">
+                <span className="gauge block text-[clamp(0.95rem,1.7vw,1.6rem)] font-bold leading-tight">{c.cloth}</span>
+                <span className="mt-0.5 block text-[0.84rem] text-white/75">{c.piece}</span>
+              </span>
+            </button>
+          ))}
+        </div>
       </Cut>
 
       {/* ── 5 · Amusement ──────────────────────────────────────────────── */}
-      <Cut span={0.8} label="We are not that serious" className="grid items-center bg-accent-deep text-white md:grid-cols-2">
-        <div className="px-5 pt-20 sm:px-8 md:py-20 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(2.6rem, 6.4vw, 6rem)' }}>
-            We're not that serious.
+      <Cut span={0.95} label="We are not that serious" className="grid items-center bg-accent-deep text-white md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="z-[1] px-5 pt-16 sm:px-8 md:py-16 lg:px-10">
+          <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(3rem, 7.4vw, 8rem)' }}>
+            We're<br />not that<br />serious.
           </Reveal>
-          <Reveal as="p" variant="up" delay={70} className="mt-5 text-[1.05rem] text-white/90">
+          <Reveal as="p" variant="up" delay={70} className="mt-6 text-[1.05rem] text-white/90">
             Los Buddington Hermanos. Yes, really.
           </Reveal>
         </div>
-        <div className="flex justify-center px-5 pb-16 pt-10 md:py-16">
-          <div ref={tilt} className="tilt w-[min(78vw,30rem)]">
+        <div className="flex justify-center px-2 pb-6 pt-6 md:px-0 md:pb-0 md:pt-0">
+          <div ref={tilt} className="tilt w-[min(94vw,46rem)] md:w-[min(54vw,94svh)]">
             <img
-              src="/film/hermanos.webp"
+              src="/film/hermanos-cut.webp"
               alt="A light blue tee printed with two cartoon chickens and the words Los Buddington Hermanos."
               loading="lazy"
               decoding="async"
-              className="w-full rounded-xl2 shadow-lift"
-              width={1047}
-              height={1008}
-              style={{ height: 'auto' }}
+              className="h-auto w-full"
+              width={1011}
+              height={961}
             />
           </div>
         </div>
@@ -346,100 +376,80 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
         </Cut>
       </div>
 
-      {/* ── 8 · Warmth ─────────────────────────────────────────────────── */}
-      <Cut span={1.1} label="Cape Town to Tokyo" className="bg-paper text-ink">
-        <div className="px-5 pb-10 pt-20 sm:px-8 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display max-w-[16ch] uppercase" style={{ fontSize: 'clamp(2.4rem, 6vw, 5.8rem)' }}>
-            Cape Town to Tokyo. Hand to hand.
-          </Reveal>
-        </div>
-        <Reveal variant="wipe-x" delay={120}>
-          <img
-            src="/film/handoff.webp"
-            alt="A Buddington bag passed from a hand in a wax-print sleeve to a hand in a black leather glove."
-            loading="lazy"
-            decoding="async"
-            className="h-[62svh] w-full object-cover md:h-[70svh]"
-            style={{ objectPosition: '50% 50%' }}
-          />
-        </Reveal>
+      {/* ── 8 · Warmth ─────────────────────────────────────────────────────
+          One city on each side, and the bag between them. */}
+      <Cut span={0.9} label="Cape Town to Tokyo, hand to hand" className="handoff flex flex-col justify-between text-ink">
+        <h2 className="film-display flex flex-wrap justify-between gap-x-10 px-5 pt-12 uppercase sm:px-8 lg:px-10" style={{ fontSize: 'clamp(2.6rem, 8.6vw, 9.4rem)' }}>
+          <Reveal as="span" variant="up">Cape Town</Reveal>{' '}
+          <Reveal as="span" variant="up" delay={110} className="ml-auto">to Tokyo</Reveal>
+        </h2>
+        <img
+          src="/film/campaign-handoff.webp"
+          alt="A Buddington bag passed from a hand in a wax-print sleeve to a hand in a black leather glove."
+          loading="lazy"
+          decoding="async"
+          width={1294}
+          height={752}
+          className="handoff-plate"
+        />
       </Cut>
 
       {/* ── 9 · Appetite ───────────────────────────────────────────────────
-          Every piece, one label schema, no pitch. Each row opens the piece. */}
-      <Cut span={1.1} label="Six pieces" className="bg-dark-bg text-paper">
-        <div className="px-5 py-20 sm:px-8 lg:px-10">
-          <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(2.4rem, 6vw, 5.8rem)' }}>
+          The collection on one rail, every piece at the same scale. The one
+          you reach for gets the room. */}
+      <Cut span={1} label="Six pieces" className="flex flex-col bg-fog text-ink">
+        <div className="flex items-end justify-between gap-6 px-5 pt-14 sm:px-8 lg:px-10">
+          <Reveal as="h2" variant="up" className="film-display uppercase" style={{ fontSize: 'clamp(3rem, 7.4vw, 8rem)' }}>
             Six pieces.
           </Reveal>
-          <ul className="mt-10 border-t border-white/15">
-            {PRODUCTS.map((p, i) => (
-              <Reveal as="li" key={p.id} variant="up" delay={i * 55} className="border-b border-white/15">
-                <button
-                  onClick={() => onOpenProduct(p.id)}
-                  aria-label={`${p.name}, ${p.colorway}, ${formatPrice(p)}`}
-                  className="group grid w-full grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 py-5 text-left transition-colors duration-150 hover:text-accent-light sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto]"
-                >
-                  <span className="film-display text-[clamp(1.5rem,3.2vw,2.6rem)] uppercase">{p.name}</span>
-                  <span className="order-last col-span-2 text-[0.95rem] text-paper/65 sm:order-none sm:col-span-1">{p.colorway}</span>
-                  <span className="hidden font-mono text-[0.78rem] text-paper/55 sm:inline">{p.code}</span>
-                  <span className="text-[1.05rem] font-medium tabular-nums">{formatPrice(p)}</span>
-                </button>
-              </Reveal>
-            ))}
-          </ul>
+          <button onClick={() => onNavigate('shop')} className="btn-secondary mb-2 hidden shrink-0 sm:inline-flex">See the collection</button>
+        </div>
+        <ul className="lineup no-scrollbar mt-6 flex-1">
+          {PRODUCTS.map(p => (
+            <li key={p.id} className="gauge-host lineup-piece">
+              <button onClick={() => onOpenProduct(p.id)} aria-label={`${p.name}, ${p.colorway}, ${formatPrice(p)}`} className="ring-in">
+                <img src={p.renders.front} alt="" loading="lazy" decoding="async" width={1200} height={1500} />
+                <span className="lineup-cap">
+                  <span className="gauge">{p.name}</span>
+                  <span className="tabular-nums">{formatPrice(p)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Cut>
+
+      {/* ── 10 · Play ──────────────────────────────────────────────────────
+          Not an illustration of the experience: a frame out of it. */}
+      <Cut span={1} label="Put it in a gale" className="flex flex-col justify-between bg-ink text-white">
+        <GaleFilm />
+        <h2 className="film-display relative z-[1] px-5 pt-14 uppercase text-ink sm:px-8 lg:px-10" style={{ fontSize: 'clamp(2.8rem, 7.4vw, 8rem)' }}>
+          Put it in a gale<br />before you buy it.
+        </h2>
+        <div className="relative z-[1] flex max-w-[34rem] flex-col items-start gap-5 bg-ink px-5 py-6 sm:ml-8 sm:px-6 lg:ml-10">
+          <p className="text-[1.05rem] leading-relaxed text-white/90">
+            Stand any piece in a field below Table Mountain, then set the weather yourself: sun,
+            wind, rain, snow or hail.
+          </p>
+          <button onClick={() => onNavigate('experience')} className="btn-on-dark">Go out to the field</button>
         </div>
       </Cut>
 
-      {/* ── 10 · Play ──────────────────────────────────────────────────── */}
-      <Cut span={0.8} label="Put it in a gale" className="flex items-center bg-paper-2 text-ink">
-        <div className="mx-auto w-full max-w-[70rem] px-5 py-20 text-center sm:px-8">
-          <WordReveal
-            as="h2"
-            text="Put it in a gale before you buy it."
-            stagger={55}
-            className="film-display mx-auto block max-w-[16ch] uppercase"
-            style={{ fontSize: 'clamp(2.4rem, 6.4vw, 6.2rem)' }}
-          />
-          <Reveal as="p" variant="up" delay={300} className="mx-auto mt-6 max-w-[34rem] text-[1.05rem] leading-relaxed text-mute">
-            Hang any piece in the wind tunnel, then set the weather yourself: sun, rain, snow,
-            hail or a full gale.
-          </Reveal>
-          <Reveal variant="up" delay={360} className="mt-8">
-            <button
-              onClick={() => onNavigate('experience')}
-              className="rounded-full border-2 border-ink px-6 py-3 text-[0.95rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper active:scale-[0.97]"
-            >
-              Open the wind tunnel
-            </button>
-          </Reveal>
-        </div>
-      </Cut>
-
-      {/* ── 11 · Intrigue ──────────────────────────────────────────────── */}
-      <Cut span={0.8} label="Ghost" className="flex items-center bg-dark-bg text-paper">
-        <Reveal variant="iris" className="absolute inset-0" innerClassName="absolute inset-0">
-          <div
-            className="absolute inset-0 opacity-[0.22]"
-            style={{ backgroundImage: "url('/generated/ghost-dazzle.svg')", backgroundSize: '520px' }}
-            aria-hidden="true"
-          />
-        </Reveal>
-        <div className="relative z-[1] px-5 py-20 sm:px-8 lg:px-10">
-          <Reveal as="h2" variant="up" delay={200} className="film-display uppercase" style={{ fontSize: 'clamp(2.6rem, 7vw, 7rem)' }}>
-            Ghost // A41
-          </Reveal>
-          <Reveal as="p" variant="up" delay={260} className="mt-5 max-w-[30rem] text-[1.05rem] leading-relaxed text-paper/80">
-            An anti-computer-vision capsule. Tonal dazzle and interference, worn.
-          </Reveal>
-          <Reveal variant="up" delay={320} className="mt-8">
-            <button
-              onClick={() => onNavigate('ghost')}
-              className="text-[0.95rem] font-semibold text-accent-light underline decoration-2 underline-offset-[6px] transition-colors duration-150 hover:text-paper"
-            >
-              See the Ghost capsule
-            </button>
-          </Reveal>
+      {/* ── 11 · Intrigue ──────────────────────────────────────────────────
+          The jacket is already here. It carries the same print as the wall, in
+          register, so while the page is still there is nothing to see. */}
+      <Cut span={1} label="Ghost" className="flex items-end bg-ink text-white">
+        <div className="hide-wall" aria-hidden="true" />
+        <div className="hide-jacket" aria-hidden="true"><div /></div>
+        <div className="relative z-[1] max-w-[44rem] bg-ink px-5 pb-8 pt-7 sm:px-8 lg:px-10">
+          <h2 className="film-display film-tall uppercase" style={{ fontSize: 'clamp(3.2rem, 8vw, 8.6rem)' }}>
+            There is a jacket in this picture.
+          </h2>
+          <p className="mt-4 max-w-[34rem] text-[1.05rem] leading-relaxed text-white/85">
+            It only shows when the page moves. Ghost is an anti-computer-vision capsule: three
+            pieces in dazzle, a print that breaks up the outline of whoever is inside it.
+          </p>
+          <button onClick={() => onNavigate('ghost')} className="btn-on-dark mt-6">See the Ghost capsule</button>
         </div>
       </Cut>
 
@@ -454,11 +464,11 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
             className="film-display group block text-left uppercase leading-[0.86] transition-transform duration-150 active:scale-[0.99] max-sm:[font-stretch:88%]"
             style={{ fontSize: 'clamp(2.5rem, 12.5vw, 13rem)' }}
           >
-            Shop the<br />collection
-            <span aria-hidden="true" className="ml-3 inline-block transition-transform duration-150 group-hover:translate-x-2">→</span>
+            Shop the<br />collection<br />
+            <span aria-hidden="true" className="inline-block transition-transform duration-200 group-hover:translate-x-[0.18em]">→</span>
           </button>
         </div>
-        <div className="flex flex-wrap items-end justify-between gap-4 px-5 pb-8 text-[0.9rem] text-white/85 sm:px-8 lg:px-10">
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-2 px-5 pb-8 pr-20 text-[0.95rem] text-white/90 sm:px-8 sm:pr-24 lg:px-10">
           <p>Six pieces. A/W 41. Est. Cape Town MCMLXXXIV.</p>
           <p className="font-jp">バディントン</p>
         </div>

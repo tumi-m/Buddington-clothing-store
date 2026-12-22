@@ -5,6 +5,7 @@
 
 import * as THREE from 'three'
 import { weave } from './fabric'
+import type { Weave } from './fabric'
 import { moodUniforms } from './mood'
 import type { Sample } from './samples'
 
@@ -41,6 +42,28 @@ const CUT = /* glsl */ `
     float a = uCut * 1.9 - 0.45;
     if (uEdge > 0.0 ? at < a : at > a) discard;
   }
+`
+
+/** Raised fibre, and how much daylight gets through, by cloth. */
+const FINISH: Record<Weave, [nap: number, thin: number]> = {
+  melton: [1, 0], merino: [1, 0.12], mohair: [0.7, 0.2], fleece: [0.8, 0.05], twill: [0.35, 0.12], shell: [0.1, 0.55], waxed: [0.14, 0.12],
+}
+
+/** What a standard surface leaves out of cloth: fibres standing off the edge,
+ *  lit from behind, and daylight coming through a thin weave. */
+const NAP = /* glsl */ `
+  #include <lights_physical_pars_fragment>
+  uniform float uNap, uThin;
+  void RE_Direct_Cloth(const in IncidentLight L, const in vec3 P, const in vec3 N, const in vec3 V, const in vec3 cN, const in PhysicalMaterial m, inout ReflectedLight r) {
+    RE_Direct_Physical(L, P, N, V, cN, m, r);
+    float graze = pow(1.0 - abs(dot(N, V)), 2.2);
+    float behind = pow(clamp(dot(-V, L.direction) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+    float wrap = clamp((dot(N, L.direction) + 0.35) / 1.35, 0.0, 1.0);
+    r.directDiffuse += L.color * (m.diffuseColor * 0.6 + 0.035) * graze * wrap * (0.35 + 1.5 * behind) * uNap;
+    r.directDiffuse += L.color * m.diffuseColor * m.diffuseColor * 1.6 * clamp(-dot(N, L.direction), 0.0, 1.0) * uThin;
+  }
+  #undef RE_Direct
+  #define RE_Direct RE_Direct_Cloth
 `
 
 function followVertex(s: { vertexShader: string }) {
@@ -102,14 +125,17 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
   const edge = { value: 1 }
   const shared = { uBones: { value: bones }, uCut: cut, uEdge: edge }
 
+  const relief = sample.weave === 'melton' ? 0.42 : sample.weave === 'merino' ? 1 : 0.7
+
   const surface = new THREE.MeshPhysicalMaterial({
     side: THREE.DoubleSide,
     roughness: sample.roughness,
     normalMap: weave(sample.weave),
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    sheen: sample.sheen,
+    normalScale: new THREE.Vector2(relief, relief),
+    // The nap term lights the edges; this only softens the turn of the cloth.
+    sheen: sample.sheen * 0.45,
     sheenRoughness: 0.5,
-    sheenColor: c(sample.outer).lerp(new THREE.Color('#ffffff'), 0.35),
+    sheenColor: c(sample.outer).lerp(new THREE.Color('#ffffff'), 0.12),
   })
   surface.onBeforeCompile = s => {
     Object.assign(s.uniforms, shared, {
@@ -120,6 +146,8 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
       uLabel: { value: labelTexture() },
       uWet: moodUniforms.uWet,
       uSnow: moodUniforms.uSnow,
+      uNap: { value: FINISH[sample.weave][0] },
+      uThin: { value: FINISH[sample.weave][1] },
     })
     followVertex(s)
     s.fragmentShader = s.fragmentShader
@@ -128,7 +156,9 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         varying vec4 vData; varying float vKind; varying vec3 vRest; varying float vUp; varying vec2 vCloth;
         uniform vec3 uTone[8]; uniform vec3 uLining; uniform float uHeather, uWet, uSnow;
         uniform sampler2D uDazzle, uLabel;
-        float lineAt(float d, float at, float w) { float a = fwidth(d) + 1e-6; return smoothstep(w + a, w - a, abs(d - at)); }`)
+        // Thinner than a pixel, a stitch is a tone, not a dot.
+        float lineAt(float d, float at, float w) { float a = fwidth(d) + 1e-6; return smoothstep(w + a, w - a, abs(d - at)) * min(1., 1.4 * w / a); }`)
+      .replace('#include <lights_physical_pars_fragment>', NAP)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncut(vRest);')
       .replace('#include <color_fragment>', `
         int kind = int(vKind + .5);
@@ -155,6 +185,8 @@ export function garmentMaterials(sample: Sample, bones: THREE.DataTexture): Garm
         float roughnessFactor = kind == 6 ? .32 : inside ? .52 : kind == 7 ? .8 : roughness;
         roughnessFactor = mix(roughnessFactor, max(.26, roughness - .5), soak * .85);
         roughnessFactor = mix(roughnessFactor, .85, lie);`)
+      // Lining is a flat satin, whatever the cloth outside it is.
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (inside ? .10 : 1.);'))
       .replace('#include <aomap_fragment>', `
         float open = mix(.10, 1., occ * occ);
         reflectedLight.indirectDiffuse *= open;

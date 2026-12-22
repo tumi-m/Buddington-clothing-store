@@ -33,8 +33,8 @@ type Row = [
 ]
 
 const DAY: Record<Weather, Row> = {
-  sunny: ['#ffd3a0', '#5d86ad', '#ecdcc0', '#dccfb8', '#fff1dc', '#9aa3b0', 5.2, 0.95, 0.0105, 0.42],
-  windy: ['#ffe2bd', '#55799c', '#dfdcd2', '#ced0cb', '#fffaf0', '#8b97a5', 4.3, 1.0, 0.0095, 0.62],
+  sunny: ['#ffc88c', '#2a66a8', '#f3dcb4', '#d8c9b0', '#fff1da', '#a7a9b2', 12.5, 0.70, 0.0085, 0.14],
+  windy: ['#ffdcb0', '#2f6599', '#d9dcd6', '#c0c8c9', '#fff8ec', '#8996a6', 10.0, 0.74, 0.008, 0.46],
   rain: ['#cdd6da', '#66727a', '#a7afb0', '#9aa3a5', '#b3babc', '#5b646a', 0.55, 1.05, 0.024, 0.98],
   snow: ['#e6ecf2', '#8b98a4', '#cdd4d8', '#c6ced3', '#dfe5e8', '#8a959e', 1.0, 1.2, 0.027, 0.92],
   hail: ['#e9e6cf', '#434f56', '#8d9992', '#7f8b87', '#aab3a9', '#3b454b', 1.1, 0.92, 0.021, 1.0],
@@ -74,6 +74,10 @@ export function moodFor(weather: Weather, time: DayNight): Mood {
 
 /** Toward the low sun: camera left and behind the garment. */
 export const SUN_DIR = new THREE.Vector3(-0.62, 0.3, -0.72).normalize()
+
+/** The same sun as the garment sees it, brought a little further round to the
+ *  side: raking light finds the folds, and the shadow lands in the picture. */
+export const KEY_DIR = new THREE.Vector3(-0.88, 0.45, -0.13).normalize()
 
 export const moodUniforms = {
   uSunDir: { value: SUN_DIR.clone() },

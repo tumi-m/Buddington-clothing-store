@@ -19,19 +19,19 @@ interface FlightRigProps {
 
 export const FLIGHT_CHAPTERS = 5
 export const REST_FOV = 30
-export const REST_TARGET: [number, number, number] = [0.06, 0.985, 0]
+export const REST_TARGET: [number, number, number] = [0.1, 0.86, 0]
 const REST_ANGLE = 0.075 // radians to the right of dead ahead
 const LINGER = 0.34
 
 /** Far enough back that both sleeves fit, on a phone as well. */
 export function restDistance(aspect: number): number {
   const half = Math.tan(THREE.MathUtils.degToRad(REST_FOV / 2))
-  return Math.max(3.72, 0.66 / (half * aspect))
+  return Math.max(3.95, 0.66 / (half * aspect))
 }
 
 export function restPosition(aspect: number): THREE.Vector3 {
   const d = restDistance(aspect)
-  return new THREE.Vector3(REST_TARGET[0] + Math.sin(REST_ANGLE) * d, 1.17, Math.cos(REST_ANGLE) * d)
+  return new THREE.Vector3(REST_TARGET[0] + Math.sin(REST_ANGLE) * d, 1.2, Math.cos(REST_ANGLE) * d)
 }
 
 /** Settle in the middle of each chapter without ever running backwards. */

@@ -6,7 +6,6 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState } from 're
 import type { ReactNode } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
-import * as THREE from 'three'
 import '../experience.css'
 import { FlightHUD } from './FlightHUD'
 import { REST_FOV, restPosition } from './FlightRig'
@@ -15,6 +14,7 @@ import { Nav } from './Nav'
 import { Scene } from './Scene'
 import { UI } from './UI'
 import { useScrollFlight } from '../hooks/useScrollFlight'
+import { FIELD_TONE } from '../world/tone'
 import { GARMENTS } from '../data/garments'
 import type { DayNight, View, Weather } from '../types'
 
@@ -110,7 +110,7 @@ export default function Experience({ garment, onGarmentChange, onNavigate, onExi
             <Canvas
               shadows="soft"
               dpr={dpr}
-              gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: THREE.AgXToneMapping }}
+              gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: FIELD_TONE }}
               camera={{ position: restPosition(1.6), fov: REST_FOV, near: 0.08, far: 320 }}
               onCreated={({ gl }) => {
                 gl.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); setLost(true) })

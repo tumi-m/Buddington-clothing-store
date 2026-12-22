@@ -26,7 +26,7 @@
 .xp[data-ready] .xp-wait { opacity: 0; visibility: hidden; pointer-events: none; }
 @keyframes xp-breathe { from { font-stretch: 62%; } to { font-stretch: 100%; } }
 
-.xp-still { position: absolute; inset: 0; background: #d9dcdf; color: #0b0d12; }
+.xp-still { position: absolute; inset: 0; background: #e6e8ec; color: #0b0d12; }
 .xp-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .xp-still p { position: absolute; left: 1rem; bottom: 1rem; max-width: 34ch; font-size: 0.95rem; }
 
@@ -70,7 +70,7 @@
 .xp-code { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: 0.78rem; color: rgb(255 255 255 / 0.72); }
 .xp-price { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .xp-add { background: #fff; color: #0b0d12; min-height: 2.75rem; padding: 0 1.15rem; font-weight: 700; font-stretch: 88%; transition: background-color 150ms, color 150ms, font-stretch 220ms ease-out; white-space: nowrap; }
-.xp-add:hover, .xp-add:focus-visible { background: #2a3fe5; color: #fff; font-stretch: 104%; }
+.xp-add:hover, .xp-add:focus-visible { background: #3a56e0; color: #fff; font-stretch: 104%; }
 
 .xp-pieces { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; padding: 0; }
 .xp-step { width: 3rem; display: grid; place-items: center; color: rgb(255 255 255 / 0.75); transition: background-color 150ms, color 150ms; }
@@ -81,7 +81,7 @@
 .xp-piece img { height: clamp(4.4rem, 11vh, 6.6rem); width: auto; aspect-ratio: 4 / 5; object-fit: contain; transition: transform 260ms ease-out, opacity 180ms; opacity: 0.78; }
 .xp-piece:hover { background: rgb(255 255 255 / 0.12); }
 .xp-piece:hover img { opacity: 1; }
-.xp-piece[aria-selected='true'] { background: #d9dcdf; }
+.xp-piece[aria-selected='true'] { background: #e6e8ec; }
 .xp-piece[aria-selected='true'] img { opacity: 1; transform: scale(1.06); }
 
 .xp-controls { display: grid; grid-template-rows: auto 1fr auto; padding: 0; }
@@ -90,7 +90,7 @@
 .xp-weather button:hover { color: #fff; font-stretch: 104%; }
 .xp-weather button[aria-checked='true'] { background: #fff; color: #0b0d12; font-stretch: 104%; font-weight: 800; }
 .xp-night { border-left: 1px solid rgb(255 255 255 / 0.2); }
-.xp-weather .xp-night[aria-pressed='true'] { background: #2a3fe5; color: #fff; font-stretch: 104%; font-weight: 800; }
+.xp-weather .xp-night[aria-pressed='true'] { background: #3a56e0; color: #fff; font-stretch: 104%; font-weight: 800; }
 
 .xp-wind { display: grid; grid-template-columns: auto minmax(0, 1fr) 5.2rem; align-items: center; gap: 0.9rem; padding: 0 1.25rem; min-height: 3.1rem; }
 .xp-power { font-size: 0.92rem; color: rgb(255 255 255 / 0.8); min-height: 2.75rem; }
@@ -106,9 +106,9 @@
 .xp-slide input::-moz-range-progress { height: 8px; background: #fff; }
 .xp-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 28px; margin-top: -10px; background: #fff; border: 0; border-radius: 0; }
 .xp-slide input::-moz-range-thumb { width: 12px; height: 28px; background: #fff; border: 0; border-radius: 0; }
-.xp-slide input:focus-visible { outline: 3px solid #a9b4ff; outline-offset: 2px; }
+.xp-slide input:focus-visible { outline: 3px solid #8ea0ff; outline-offset: 2px; }
 .xp-mark { position: absolute; left: calc(90% - 1px); top: 50%; width: 3px; height: 26px; margin-top: -13px; background: rgb(255 255 255 / 0.55); pointer-events: none; }
-.xp-mark[data-lit] { background: #a9b4ff; }
+.xp-mark[data-lit] { background: #8ea0ff; }
 
 .xp-foot { display: flex; align-items: center; gap: 1.1rem; padding: 0 1.25rem 0.35rem; font-size: 0.84rem; color: rgb(255 255 255 / 0.74); }
 .xp-foot b { color: #fff; font-weight: 700; }
@@ -122,11 +122,11 @@
 .xp-marks { grid-column: 1 / -1; order: 3; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .xp-marks li { height: 6px; background: rgb(255 255 255 / 0.24); transition: background-color 400ms; }
 .xp-marks li[data-on] { background: #fff; }
-.xp-marks li[data-now] { background: #a9b4ff; }
+.xp-marks li[data-now] { background: #8ea0ff; }
 .xp-skip { align-self: start; min-height: 2.75rem; padding: 0 1.1rem; background: #fff; color: #0b0d12; font-weight: 700; font-stretch: 88%; transition: background-color 150ms, color 150ms; }
-.xp-skip:hover { background: #2a3fe5; color: #fff; }
+.xp-skip:hover { background: #3a56e0; color: #fff; }
 
-.xp :is(button, input):focus-visible { outline: 3px solid #a9b4ff; outline-offset: 2px; }
+.xp :is(button, input):focus-visible { outline: 3px solid #8ea0ff; outline-offset: 2px; }
 .xp .ring-in:focus-visible { outline-offset: -4px; }
 
 /* ── How it works ────────────────────────────────────────────────────────── */

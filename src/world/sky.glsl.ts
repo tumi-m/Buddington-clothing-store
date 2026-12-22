@@ -32,7 +32,11 @@ export const SKY_GLSL = /* glsl */ `
   }
   vec3 clearSky(vec3 d) {
     float h = max(d.y, 0.0);
-    vec3 c = mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.62, h), 0.62));
+    // Warm to blue by way of pale, not by way of grey: the air between them is
+    // brighter than either.
+    vec3 pale = (uHorizon * 0.42 + uZenith * 0.72) * vec3(0.94, 1.16, 1.12);
+    vec3 c = mix(uHorizon, pale, smoothstep(0.0, 0.17, h));
+    c = mix(c, uZenith, smoothstep(0.10, 0.66, h));
     float s = max(dot(d, uSunDir), 0.0);
     float veil = 1.0 - 0.82 * uCloud * uCloud;
     c += uSun * uSunPower * veil * (0.030 * pow(s, 4.0) + 0.075 * pow(s, 28.0) + 0.22 * pow(s, 320.0));
