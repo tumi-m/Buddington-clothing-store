@@ -1,0 +1,174 @@
+"""A small XPBD cloth solver for draping sewn garments on the body field.
+
+Blender's own solver manages about two frames a second on a coat; this settles
+the same mesh in a few seconds, because the body is a distance field (one
+lookup per vertex) and because nothing here needs to be interactive.
+"""
+import numpy as np
+from numba import njit
+from body import body_sdf
+
+LO = np.array([-0.62, 0.00, -0.42])
+HI = np.array([0.62, 1.80, 0.42])
+H = 0.01
+
+
+def body_grid(sdf=body_sdf):
+    ax = [np.arange(LO[i], HI[i] + H, H) for i in range(3)]
+    g = np.stack(np.meshgrid(*ax, indexing='ij'), -1)
+    return sdf(g).astype(np.float32)
+
+
+@njit(cache=True, fastmath=True)
+def _sample(g, lo, h, x, y, z):
+    fx, fy, fz = (x - lo[0]) / h, (y - lo[1]) / h, (z - lo[2]) / h
+    i, j, k = int(fx), int(fy), int(fz)
+    if i < 0 or j < 0 or k < 0 or i >= g.shape[0] - 1 or j >= g.shape[1] - 1 or k >= g.shape[2] - 1:
+        return 1.0
+    a, b, c = fx - i, fy - j, fz - k
+    s = 0.0
+    for di in (0, 1):
+        for dj in (0, 1):
+            for dk in (0, 1):
+                w = (a if di else 1 - a) * (b if dj else 1 - b) * (c if dk else 1 - c)
+                s += w * g[i + di, j + dj, k + dk]
+    return s
+
+
+@njit(cache=True, fastmath=True)
+def run(x, inv_m, e, el, ek, b, bl, bk, sew, grid, lo, h, tris,
+        frames, iters, dt, gravity, wind, thick, friction, damp, sew_from, self_r, sew_gap, anc, anc_p, anc_k):
+    n = x.shape[0]
+    v = np.zeros_like(x)
+    p = x.copy()
+    ne, nb, ns = e.shape[0], b.shape[0], sew.shape[0]
+    ncell = 1 << 16
+    head = np.full(ncell, -1, np.int64)
+    nxt = np.empty(n, np.int64)
+    for fr in range(frames):
+        # aerodynamic force per triangle, so wind presses faces it can see
+        f = np.zeros_like(x)
+        if wind[0] != 0 or wind[1] != 0 or wind[2] != 0:
+            for t in range(tris.shape[0]):
+                i0, i1, i2 = tris[t]
+                ax, ay, az = x[i1, 0] - x[i0, 0], x[i1, 1] - x[i0, 1], x[i1, 2] - x[i0, 2]
+                bx, by, bz = x[i2, 0] - x[i0, 0], x[i2, 1] - x[i0, 1], x[i2, 2] - x[i0, 2]
+                nx, ny, nz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+                ln = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-12
+                wx = wind[0] - (v[i0, 0] + v[i1, 0] + v[i2, 0]) / 3
+                wy = wind[1] - (v[i0, 1] + v[i1, 1] + v[i2, 1]) / 3
+                wz = wind[2] - (v[i0, 2] + v[i1, 2] + v[i2, 2]) / 3
+                q = (nx * wx + ny * wy + nz * wz) / ln * 0.5 / 3
+                for i in (i0, i1, i2):
+                    f[i, 0] += nx * q; f[i, 1] += ny * q; f[i, 2] += nz * q
+        gs = gravity * min(1.0, fr / 60.0)
+        for i in range(n):
+            if inv_m[i] == 0: continue
+            v[i, 1] -= gs * dt
+            for c in range(3):
+                v[i, c] = (v[i, c] + f[i, c] * inv_m[i] * dt) * damp
+                p[i, c] = x[i, c] + v[i, c] * dt
+        sew_len = max(0.0, 1.0 - fr / max(1, sew_from))
+        for it in range(iters):
+            for s in range(ns):
+                i, j = sew[s]
+                dx, dy, dz = p[j, 0] - p[i, 0], p[j, 1] - p[i, 1], p[j, 2] - p[i, 2]
+                d = np.sqrt(dx * dx + dy * dy + dz * dz)
+                w = inv_m[i] + inv_m[j]
+                if d < 1e-9 or w == 0: continue
+                # close at a bounded rate so panels arrive instead of snapping
+                if d <= sew_gap[s]: continue
+                target = max(sew_gap[s], d - (0.004 + 0.05 * (1 - sew_len)))
+                c = (d - target) / d / w * 0.9
+                p[i, 0] += dx * c * inv_m[i]; p[i, 1] += dy * c * inv_m[i]; p[i, 2] += dz * c * inv_m[i]
+                p[j, 0] -= dx * c * inv_m[j]; p[j, 1] -= dy * c * inv_m[j]; p[j, 2] -= dz * c * inv_m[j]
+            for s in range(anc.shape[0]):
+                i = anc[s]
+                for c in range(3):
+                    p[i, c] += (anc_p[s, c] - p[i, c]) * anc_k
+            for s in range(ne):
+                i, j = e[s]
+                dx, dy, dz = p[j, 0] - p[i, 0], p[j, 1] - p[i, 1], p[j, 2] - p[i, 2]
+                d = np.sqrt(dx * dx + dy * dy + dz * dz) + 1e-12
+                w = inv_m[i] + inv_m[j]
+                if w == 0: continue
+                k = ek[s]
+                if d < el[s]: k *= 0.55
+                c = (d - el[s]) / d / w * k
+                p[i, 0] += dx * c * inv_m[i]; p[i, 1] += dy * c * inv_m[i]; p[i, 2] += dz * c * inv_m[i]
+                p[j, 0] -= dx * c * inv_m[j]; p[j, 1] -= dy * c * inv_m[j]; p[j, 2] -= dz * c * inv_m[j]
+            for s in range(nb):
+                i, j = b[s]
+                dx, dy, dz = p[j, 0] - p[i, 0], p[j, 1] - p[i, 1], p[j, 2] - p[i, 2]
+                d = np.sqrt(dx * dx + dy * dy + dz * dz) + 1e-12
+                w = inv_m[i] + inv_m[j]
+                if w == 0: continue
+                c = (d - bl[s]) / d / w * bk[s]
+                p[i, 0] += dx * c * inv_m[i]; p[i, 1] += dy * c * inv_m[i]; p[i, 2] += dz * c * inv_m[i]
+                p[j, 0] -= dx * c * inv_m[j]; p[j, 1] -= dy * c * inv_m[j]; p[j, 2] -= dz * c * inv_m[j]
+            if self_r > 0 and it % 4 == 0:
+                head[:] = -1
+                for i in range(n):
+                    a, bb, c3 = int(np.floor(p[i, 0] / self_r)), int(np.floor(p[i, 1] / self_r)), int(np.floor(p[i, 2] / self_r))
+                    q2 = ((a * 73856093) ^ (bb * 19349663) ^ (c3 * 83492791)) & (ncell - 1)
+                    nxt[i] = head[q2]; head[q2] = i
+                r2 = self_r * self_r
+                for i in range(n):
+                    a, bb, c3 = int(np.floor(p[i, 0] / self_r)), int(np.floor(p[i, 1] / self_r)), int(np.floor(p[i, 2] / self_r))
+                    for da in (-1, 0, 1):
+                        for db in (-1, 0, 1):
+                            for dc in (-1, 0, 1):
+                                q2 = (((a + da) * 73856093) ^ ((bb + db) * 19349663) ^ ((c3 + dc) * 83492791)) & (ncell - 1)
+                                j = head[q2]
+                                while j >= 0:
+                                    if j > i:
+                                        dx, dy, dz = p[j, 0] - p[i, 0], p[j, 1] - p[i, 1], p[j, 2] - p[i, 2]
+                                        d2 = dx * dx + dy * dy + dz * dz
+                                        if 1e-12 < d2 < r2:
+                                            w = inv_m[i] + inv_m[j]
+                                            if w > 0:
+                                                d = np.sqrt(d2)
+                                                c = (d - self_r) / d / w * 0.4
+                                                p[i, 0] += dx * c * inv_m[i]; p[i, 1] += dy * c * inv_m[i]; p[i, 2] += dz * c * inv_m[i]
+                                                p[j, 0] -= dx * c * inv_m[j]; p[j, 1] -= dy * c * inv_m[j]; p[j, 2] -= dz * c * inv_m[j]
+                                    j = nxt[j]
+            for i in range(n):
+                if inv_m[i] == 0: continue
+                d = _sample(grid, lo, h, p[i, 0], p[i, 1], p[i, 2]) - thick[i]
+                if d < 0:
+                    g = 0.004
+                    gx = _sample(grid, lo, h, p[i, 0] + g, p[i, 1], p[i, 2]) - _sample(grid, lo, h, p[i, 0] - g, p[i, 1], p[i, 2])
+                    gy = _sample(grid, lo, h, p[i, 0], p[i, 1] + g, p[i, 2]) - _sample(grid, lo, h, p[i, 0], p[i, 1] - g, p[i, 2])
+                    gz = _sample(grid, lo, h, p[i, 0], p[i, 1], p[i, 2] + g) - _sample(grid, lo, h, p[i, 0], p[i, 1], p[i, 2] - g)
+                    ln = np.sqrt(gx * gx + gy * gy + gz * gz) + 1e-12
+                    gx /= ln; gy /= ln; gz /= ln
+                    p[i, 0] -= gx * d; p[i, 1] -= gy * d; p[i, 2] -= gz * d
+                    mx, my, mz = p[i, 0] - x[i, 0], p[i, 1] - x[i, 1], p[i, 2] - x[i, 2]
+                    mn = mx * gx + my * gy + mz * gz
+                    p[i, 0] -= (mx - mn * gx) * friction
+                    p[i, 1] -= (my - mn * gy) * friction
+                    p[i, 2] -= (mz - mn * gz) * friction
+        vm = 0.0
+        for i in range(n):
+            for c in range(3):
+                v[i, c] = (p[i, c] - x[i, c]) / dt
+                x[i, c] = p[i, c]
+            s2 = v[i, 0] ** 2 + v[i, 1] ** 2 + v[i, 2] ** 2
+            if s2 > 9.0:
+                s2 = 3.0 / np.sqrt(s2)
+                v[i, 0] *= s2; v[i, 1] *= s2; v[i, 2] *= s2
+            vm = max(vm, v[i, 0] ** 2 + v[i, 1] ** 2 + v[i, 2] ** 2)
+    return x
+
+
+def edges_and_bends(f, flat):
+    """Stretch edges, plus one bend link across every interior edge. Rest
+    lengths come from the flat pattern: that is what cloth remembers."""
+    e = {}
+    for t in f:
+        for a, b, c in ((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])):
+            e.setdefault((min(a, b), max(a, b)), []).append(c)
+    ed = np.array(list(e.keys()), np.int64)
+    bd = np.array([v for v in e.values() if len(v) == 2], np.int64)
+    L = lambda q: np.linalg.norm(flat[q[:, 0]] - flat[q[:, 1]], axis=1)
+    return ed, L(ed), bd, L(bd)
