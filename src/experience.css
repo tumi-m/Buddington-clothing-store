@@ -62,7 +62,7 @@
 .xp-name { display: flex; flex-direction: column; justify-content: space-between; gap: 0.7rem; overflow: hidden; }
 .xp-title {
   --w: 62;
-  font-size: clamp(1.9rem, 3.1vw, 3.1rem); line-height: 0.95; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap;
+  font-size: clamp(1.9rem, 3.1vw, 3.1rem); line-height: 0.95; font-weight: 800; letter-spacing: -0.03em; word-spacing: 0.1em; white-space: nowrap;
   font-stretch: calc(var(--w) * 1%);
 }
 .xp-buy { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -118,7 +118,7 @@
 
 .xp-log { display: grid; grid-template-columns: 1fr auto; align-content: space-between; gap: 0.6rem 1.25rem; }
 .xp-label { font-size: 0.84rem; color: rgb(255 255 255 / 0.74); }
-.xp-chapter { font-size: 1.7rem; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; font-stretch: 84%; }
+.xp-chapter { font-size: 1.7rem; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; font-stretch: 84%; word-spacing: 0.08em; }
 .xp-marks { grid-column: 1 / -1; order: 3; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .xp-marks li { height: 6px; background: rgb(255 255 255 / 0.24); transition: background-color 400ms; }
 .xp-marks li[data-on] { background: #fff; }
@@ -134,7 +134,7 @@
 .xp-info > div { width: min(100%, 34rem); height: 100%; overflow-y: auto; background: #fff; color: #0b0d12; user-select: text; -webkit-user-select: text; animation: xp-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes xp-in { from { transform: translateX(6%); opacity: 0; } }
 .xp-info header { display: flex; align-items: stretch; justify-content: space-between; border-bottom: 1px solid #0b0d12; }
-.xp-info h2 { padding: 1.1rem 1.5rem; font-size: 2.1rem; line-height: 1; font-weight: 800; letter-spacing: -0.03em; font-stretch: 84%; }
+.xp-info h2 { padding: 1.1rem 1.5rem; font-size: 2.1rem; line-height: 1; font-weight: 800; letter-spacing: -0.03em; font-stretch: 84%; word-spacing: 0.08em; }
 .xp-info header button { padding: 0 1.5rem; font-weight: 700; border-left: 1px solid #0b0d12; }
 .xp-info header button:hover { background: #0b0d12; color: #fff; }
 .xp-info dl > div { padding: 1.4rem 1.5rem 1.5rem; }

@@ -1,13 +1,14 @@
 // FILE: src/components/Shop.tsx
-// Collection grid. Reads from src/data/products.ts.
-// Signal red (#e5484d): AT MOST ONE per screen — used for the FIRST "LAST PIECE"
-// badge only; subsequent badges fall back to the neutral pill.
+// Collection. The garments are the picture: digital samples at full cell size on
+// flat grounds, in an uneven grid ruled by single hairlines. The filters are the
+// headline, set as five lines of plain type; the live one stands open. Hover or
+// focus swaps a sample for its campaign photograph and opens its name.
+// Signal red: at most once per screen, on the first "last piece" only.
 
 import { useState } from 'react'
 import type { View } from '../types'
 import { PRODUCTS, formatPrice, type Product, type ProductCategory } from '../data/products'
 import { useCart } from '../cart/CartContext'
-import { Reveal, WordReveal } from './Motion'
 import { FolioBar } from './FolioBar'
 import { FolioFooter } from './FolioFooter'
 import { AssetPlate } from './AssetPlate'
@@ -22,6 +23,29 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'trousers',   label: 'Trousers' },
 ]
 
+const inFilter = (f: Filter) => (f === 'ALL' ? PRODUCTS : PRODUCTS.filter(p => p.category === f))
+
+/**
+ * Column spans of the 12-column desktop grid, after the lead cell. The lead
+ * piece always takes 7 beside the 5-column headline, so one result fills the
+ * screen as deliberately as six do.
+ */
+function spansFor(rest: number): number[] {
+  const rows: number[][] = []
+  let left = rest
+  while (left > 0) {
+    if (left === 1) { rows.push([12]); left = 0 }
+    else if (left === 2 || left === 4) { rows.push(rows.length % 2 ? [5, 7] : [7, 5]); left -= 2 }
+    else { rows.push([4, 3, 5]); left -= 3 }
+  }
+  return rows.flat()
+}
+
+// Literal class names, so Tailwind can see them.
+const SPAN: Record<number, string> = {
+  3: 'lg:col-span-3', 4: 'lg:col-span-4', 5: 'lg:col-span-5', 7: 'lg:col-span-7', 12: 'lg:col-span-12',
+}
+
 export interface ShopProps {
   onOpenProduct: (id: string) => void
   onNavigate: (v: View) => void
@@ -30,213 +54,186 @@ export interface ShopProps {
 
 export function Shop({ onOpenProduct, onNavigate, onViewInElements }: ShopProps) {
   const [filter, setFilter] = useState<Filter>('ALL')
-
-  const shown = filter === 'ALL' ? PRODUCTS : PRODUCTS.filter(p => p.category === filter)
-
-  // Signal-red budget: only the first LAST PIECE in the rendered set gets signal.
-  let redUsed = false
+  const shown = inFilter(filter)
+  const spans = [7, ...spansFor(shown.length - 1)]
+  const firstLast = shown.find(p => p.badge === 'LAST PIECE')?.id
 
   return (
     <>
-      <FolioBar roman="II" section="Collection" />
+      <section
+        aria-label="The collection"
+        className="grid grid-cols-2 gap-px bg-ink lg:grid-cols-12"
+      >
+        {/* Headline cell: the filters are the largest type on the page. */}
+        <div className="col-span-2 flex flex-col justify-between bg-paper px-4 pb-6 pt-7 sm:px-6 lg:col-span-5 lg:min-h-[calc(100svh-4rem)] lg:px-10 lg:pb-9 lg:pt-9">
+          <h1 className="text-[1.05rem] font-bold leading-snug tracking-[-0.01em] sm:text-[1.25rem]">
+            Autumn / Winter 2041
+          </h1>
 
-      <section className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-        {/* Section head */}
-        <Reveal as="p" variant="up" className="pill">The collection</Reveal>
-        <WordReveal
-          as="h1"
-          text="Autumn / Winter 2041"
-          stagger={70}
-          delay={100}
-          className="mt-5 block max-w-[18ch] text-ink"
-          style={{ fontSize: 'clamp(2rem, 4.4vw, 3.25rem)', lineHeight: 1.1 }}
-        />
-        <Reveal
-          as="p"
-          variant="up"
-          delay={280}
-          className="mt-4 max-w-[36rem] text-[1rem] leading-relaxed text-mute"
-        >
-          Six pieces, cut for weight and drape. Open any garment to read its spec, or take it
-          straight into the wind tunnel.
-        </Reveal>
-
-        {/* Filter chips */}
-        <div className="mt-8 flex flex-wrap items-center gap-2 border-b border-hair pb-6">
-          {FILTERS.map(f => {
-            const active = filter === f.key
-            return (
-              <button
-                key={f.key}
-                onClick={() => setFilter(f.key)}
-                aria-pressed={active}
-                className={`rounded-full px-4 py-1.5 text-[0.85rem] transition-colors duration-200 focus-visible:outline-accent ${
-                  active
-                    ? 'bg-ink font-medium text-paper'
-                    : 'border border-hair text-mute hover:border-accent hover:text-accent'
-                }`}
-              >
-                {f.label}
-              </button>
-            )
-          })}
-          {/* Announced to screen readers when the filter changes. */}
-          <p role="status" className="ml-auto text-[0.82rem] text-mute">
-            {shown.length} {shown.length === 1 ? 'piece' : 'pieces'}
-          </p>
-        </div>
-
-        {/* Grid */}
-        <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((p, i) => {
-            const isLastPiece = p.badge === 'LAST PIECE'
-            const useRed = isLastPiece && !redUsed
-            if (useRed) redUsed = true
-            return (
-              <Reveal
-                key={p.id}
-                variant="wipe"
-                delay={(i % 3) * 110}
-                className="h-full"
-              >
-                <ProductCard
-                  product={p}
-                  badgeTone={useRed ? 'signal' : p.badge ? 'neutral' : 'none'}
-                  onOpen={() => onOpenProduct(p.id)}
-                  onViewInElements={() => onViewInElements(p.id)}
-                />
-              </Reveal>
-            )
-          })}
-        </div>
-
-        {/* Empty state */}
-        {shown.length === 0 && (
-          <div className="card mt-10 px-6 py-14 text-center">
-            <p className="text-[0.95rem] text-mute">Nothing in this category yet.</p>
-            <button onClick={() => setFilter('ALL')} className="btn-secondary mt-5">
-              View all pieces
-            </button>
+          <div role="group" aria-label="Show" className="mt-6 flex flex-col items-start lg:mt-0">
+            {FILTERS.map(f => {
+              const active = filter === f.key
+              return (
+                <button
+                  key={f.key}
+                  onClick={() => setFilter(f.key)}
+                  aria-pressed={active}
+                  className={`filter-word gauge relative flex items-start font-extrabold uppercase leading-[0.96] tracking-[-0.03em] ${
+                    active ? 'gauge-on text-ink' : 'text-mute hover:text-ink'
+                  }`}
+                >
+                  {f.label}
+                  <span aria-hidden="true" className="ml-[0.4em] mt-[0.42em] text-[0.24em] font-semibold tracking-normal [font-stretch:100%]">
+                    {inFilter(f.key).length}
+                  </span>
+                </button>
+              )
+            })}
           </div>
-        )}
 
-        {/* Closing prompt */}
-        <Reveal
-          variant="scale"
-          className="card mt-14 flex flex-col items-start gap-5 bg-paper-2 px-6 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-10"
-        >
-          <div>
-            <h2 className="text-[1.25rem] text-ink">Not sure how it hangs?</h2>
-            <p className="mt-1.5 text-[0.92rem] text-mute">
-              Put any piece under wind, rain, snow or hail in the live wind tunnel.
+          <div className="mt-7 max-w-[27rem] lg:mt-0">
+            <p className="text-[1rem] leading-relaxed text-mute">
+              Cut for weight and drape. Open a piece for its cloth and sizes, or take it straight
+              out into the weather.
+            </p>
+            {/* Announced to screen readers when the filter changes. */}
+            <p role="status" className="sr-only">
+              {shown.length} {shown.length === 1 ? 'piece' : 'pieces'}
             </p>
           </div>
-          <button onClick={() => onNavigate('experience')} className="btn-primary shrink-0">
-            Open the experience
-          </button>
-        </Reveal>
+        </div>
+
+        {shown.map((p, i) => (
+          <Piece
+            key={`${filter}-${p.id}`}
+            product={p}
+            span={SPAN[spans[i]] ?? ''}
+            lead={i === 0}
+            half={i % 3 !== 0 && !(i % 3 === 1 && i === shown.length - 1)}
+            badgeTone={p.id === firstLast ? 'signal' : p.badge ? 'neutral' : 'none'}
+            onOpen={() => onOpenProduct(p.id)}
+            onViewInElements={() => onViewInElements(p.id)}
+          />
+        ))}
+
+        {shown.length === 0 && (
+          <div className="col-span-2 flex flex-col items-start justify-end gap-6 bg-fog p-6 lg:col-span-7 lg:p-10">
+            <p className="film-display text-[2.4rem] uppercase">Nothing hangs here yet.</p>
+            <button onClick={() => setFilter('ALL')} className="btn-secondary">Show all pieces</button>
+          </div>
+        )}
       </section>
 
-      <FolioFooter />
+      <FolioBar section="Collection" />
+
+      <section className="gauge-host flex min-h-[62svh] lg:min-h-[70svh] flex-col justify-between bg-accent-deep px-4 pb-6 pt-14 text-white sm:px-6 lg:px-10 lg:pb-10 lg:pt-20">
+        <h2 className="max-w-[12ch] font-extrabold uppercase leading-[0.88] tracking-[-0.035em] [font-stretch:112%]" style={{ fontSize: 'clamp(2.6rem, 12.6vw, 10rem)' }}>
+          Not sure how it hangs?
+        </h2>
+        <div className="mt-10 flex flex-col items-start gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <p className="max-w-[30rem] text-[1.05rem] leading-relaxed text-white">
+            Put any piece out in live wind, rain, snow or hail.
+          </p>
+          <button
+            onClick={() => onNavigate('experience')}
+            className="min-h-[3.5rem] bg-paper px-8 text-[1.05rem] font-bold text-ink transition-colors duration-150 hover:bg-ink hover:text-paper lg:mr-24"
+          >
+            Open the experience
+          </button>
+        </div>
+      </section>
+
+      <FolioFooter tone="ink" />
     </>
   )
 }
 
-interface ProductCardProps {
+const GROUND = { paper: 'bg-paper text-ink', fog: 'bg-fog text-ink', ink: 'bg-ink text-paper' } as const
+
+interface PieceProps {
   product: Product
+  span: string
+  lead: boolean
+  /** Half the width of a phone, rather than all of it. */
+  half: boolean
   badgeTone: 'signal' | 'neutral' | 'none'
   onOpen: () => void
   onViewInElements: () => void
 }
 
-function ProductCard({ product, badgeTone, onOpen, onViewInElements }: ProductCardProps) {
+function Piece({ product, span, lead, half, badgeTone, onOpen, onViewInElements }: PieceProps) {
   const { addItem } = useCart()
-  const viewInElements = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    onViewInElements()
-  }
-  const quickAdd = (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const ink = product.ground === 'ink'
+  const quiet = ink ? 'text-paper/75' : 'text-mute'
+  const rule = ink ? 'border-white/25' : 'border-ink/20'
+
+  const quickAdd = () =>
     addItem({
       id: product.id, code: product.code, name: product.name,
-      price: product.price, currency: product.currency, image: product.image ?? '',
+      price: product.price, currency: product.currency, image: product.renders.front,
     })
-  }
 
   return (
-    <div className="card card-hover group relative h-full overflow-hidden">
-      {/* Media. The whole card is made clickable by the stretched overlay
-          button below rather than by wrapping everything in a <button>, so the
-          quick-add control is never nested inside another control. */}
-      <div className="relative overflow-hidden bg-paper-2">
-        {product.image ? (
-          <img
-            src={product.image}
-            alt={`${product.name}, ${product.colorway}`}
-            loading="lazy"
-            decoding="async"
-            className="media-zoom w-full object-cover motion-reduce:transition-none"
-            style={{ aspectRatio: '4/5' }}
-          />
-        ) : (
-          <AssetPlate label={`${product.code} / FRONT`} ratio="4/5" tone="paper" className="w-full" />
-        )}
-
-        {badgeTone !== 'none' && product.badge && (
-          <span
-            className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[0.65rem] font-medium ${
-              badgeTone === 'signal'
-                ? 'bg-signal text-white'
-                : 'bg-paper/90 text-ink backdrop-blur-sm'
-            }`}
-          >
-            {product.badge === 'LAST PIECE' ? 'Last piece' : 'New'}
-          </span>
-        )}
+    <article
+      className={`piece cell-in relative flex flex-col ${GROUND[product.ground]} ${half ? 'col-span-1' : 'col-span-2'} ${span}`}
+    >
+      <div className={`piece-field relative flex-1 overflow-hidden ${lead ? 'piece-field-lead' : ''}`}>
+        <AssetPlate
+          src={product.renders.front}
+          label={`${product.code} / FRONT`}
+          alt={`${product.name} in ${product.colorway}, front`}
+          eager={lead}
+          className="!absolute inset-0"
+          imgStyle={{ scale: String(product.zoom) }}
+        />
+        <img
+          src={product.campaign.src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="wipe absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: product.campaign.position }}
+        />
       </div>
 
-      {/* Caption */}
-      <div className="px-5 pb-1 pt-5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-[1.02rem] text-ink">
-            {/* The stretched hit-area: covers the card, sits below the sibling
-                controls in z-order so they stay clickable. */}
-            <button
-              type="button"
-              onClick={onOpen}
-              className="text-left after:absolute after:inset-0 after:z-0 after:content-[''] focus-visible:outline-accent"
-            >
+      {/* The name's hit area covers the whole cell (::after); the two controls
+          are its siblings and sit above it, so nothing nests. */}
+      <div className="piece-cap">
+        <h2 className="min-w-0">
+          <button type="button" onClick={onOpen} className="piece-open text-left">
+            <span className="gauge piece-name block font-extrabold uppercase leading-[0.95] tracking-[-0.025em]">
               {product.name}
-            </button>
-          </h2>
-          <span className="shrink-0 text-[0.95rem] font-medium text-ink">
-            {formatPrice(product)}
-          </span>
-        </div>
-        <p className="mt-1 font-mono text-[0.72rem] text-mute">
-          {product.code} · {product.colorway}
+            </span>
+          </button>
+        </h2>
+        <p className="piece-price font-semibold tabular-nums">{formatPrice(product)}</p>
+        <p className={`piece-colour ${quiet}`}>
+          <span className="mr-3">{product.colorway}</span>
+          {badgeTone !== 'none' && (
+            <span className={`mr-1 inline-block whitespace-nowrap font-semibold ${badgeTone === 'signal' ? 'text-signal' : ink ? 'text-accent-light' : 'text-accent-deep'}`}>
+              {product.badge === 'LAST PIECE' ? 'Last piece' : 'New'}
+            </span>
+          )}
         </p>
       </div>
-
-      <div className="px-5 pb-5 pt-3">
+      <div className={`relative z-10 flex items-stretch border-t ${rule}`}>
         <button
           type="button"
-          onClick={viewInElements}
-          className="relative z-10 text-[0.85rem] text-accent transition-colors hover:text-accent-deep focus-visible:outline-accent"
+          onClick={quickAdd}
+          aria-label={`Add ${product.name} to bag`}
+          className={`ring-in w-12 border-r text-[1.4rem] font-light leading-none transition-colors duration-150 hover:bg-accent-deep hover:text-white lg:w-14 ${rule}`}
         >
-          View in the elements →
+          +
+        </button>
+        <button
+          type="button"
+          onClick={onViewInElements}
+          aria-label={`View ${product.name} in the elements`}
+          className={`piece-elements ring-in min-h-[2.75rem] flex-1 px-4 text-left text-[0.86rem] font-semibold transition-colors duration-150 lg:px-6 ${ink ? 'hover:bg-paper hover:text-ink' : 'hover:bg-ink hover:text-paper'}`}
+        >
+          In the elements
         </button>
       </div>
-
-      {/* Quick add — a sibling of the hit-area, never a descendant of it */}
-      <button
-        type="button"
-        aria-label={`Add ${product.name} to bag`}
-        onClick={quickAdd}
-        className="absolute bottom-[4.75rem] right-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-paper/95 text-lg font-light leading-none text-ink shadow-card transition-all duration-200 hover:bg-accent hover:text-white focus-visible:opacity-100 focus-visible:outline-accent md:opacity-0 md:group-hover:opacity-100"
-      >
-        +
-      </button>
-    </div>
+    </article>
   )
 }

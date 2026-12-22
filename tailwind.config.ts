@@ -3,40 +3,39 @@ import type { Config } from 'tailwindcss'
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
+    // Set on the theme, not under `extend`: the system has no round corners and
+    // no shadows, so every rounded-* and shadow-* utility resolves to nothing.
+    borderRadius: {
+      none: '0', DEFAULT: '0', sm: '0', md: '0', lg: '0', xl: '0', xl2: '0', '2xl': '0', '3xl': '0', full: '0',
+    },
+    boxShadow: { none: 'none', lift: 'none' },
     extend: {
       colors: {
-        // Product-site grammar: white canvas, near-black text, one blue accent.
-        // Role names are stable across the codebase; only the values define the
-        // look. `accent` replaces the former `gold` token.
+        // White, ink, one cobalt. Role names are stable across the codebase.
         accent: '#4d6bfe',
+        // The cobalt that carries white text and full-bleed grounds.
         'accent-deep': '#3a56e0',
-        // The same hue, one step lighter: the accent's stop on dark grounds,
-        // where the base accent falls under 4.5:1 for small text.
+        // The same hue on dark grounds, where the base falls under 4.5:1.
         'accent-light': '#8ea0ff',
         paper: '#ffffff',
         'paper-2': '#f7f8fa',
-        ink: '#0d0e12',
-        mute: '#61656e',
-        hair: '#e6e8ec',
-        signal: '#e5484d',
-        // Retained for the 3D canvas, which stays dark by nature.
+        // Flat ground behind dark cloth.
+        fog: '#e6e8ec',
+        ink: '#0b0d12',
+        mute: '#5b5f68',
+        hair: '#d3d7dd',
+        // Errors and the one "last piece" mark. 5.9:1 on white.
+        signal: '#c4212b',
         'dark-bg': '#0b0d12',
         'dark-card': '#14171f',
       },
       fontFamily: {
-        sans: ['"Inter Variable"', 'Inter', 'system-ui', 'Helvetica Neue', 'Arial', 'sans-serif'],
-        // Home display face, self-hosted with its width axis (62% to 125%).
+        // One family. The width axis (62% to 125%) does the work a second face would.
+        sans: ['"Archivo Variable"', 'system-ui', 'Helvetica Neue', 'Arial', 'sans-serif'],
         display: ['"Archivo Variable"', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        // Product codes only.
+        mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
         jp: ['"Noto Serif JP"', 'serif'],
-      },
-      boxShadow: {
-        card: '0 1px 2px rgba(13,14,18,0.04), 0 4px 16px rgba(13,14,18,0.05)',
-        lift: '0 10px 34px rgba(13,14,18,0.10)',
-        glow: '0 6px 20px rgba(77,107,254,0.28)',
-      },
-      borderRadius: {
-        xl2: '1.125rem',
       },
     },
   },

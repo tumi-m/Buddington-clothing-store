@@ -4,9 +4,10 @@ import App from './App'
 import { CartProvider } from './cart/CartContext'
 import { MusicProvider } from './music/MusicContext'
 import { MusicDock } from './components/MusicDock'
-// Self-hosted faces: no third-party font request, and no fallback flash.
-import '@fontsource-variable/inter'
+// Self-hosted faces: no third-party font request. The Japanese wordmark is a
+// subset of its own glyphs in public/fonts, declared in index.css.
 import '@fontsource-variable/archivo/wdth.css'
+import '@fontsource-variable/jetbrains-mono'
 import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

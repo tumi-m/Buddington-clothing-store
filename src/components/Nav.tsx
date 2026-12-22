@@ -1,33 +1,18 @@
 // FILE: src/components/Nav.tsx
-// Global top navigation for the editorial shell. View-state switcher (no router).
-//
-// Two treatments:
-//  - default: white bar, sentence-case links, accent pill for the bag.
-//  - loud (home only): the cutlist grammar's bar. Full-width ink, the wordmark
-//    and the page's one action set at the same size and weight, because on a
-//    page made of hard cuts the bar is the only thing that stays put. No
-//    magnetic lean here: that grammar bans it.
+// The one bar. Ink, square, cut into cells by hairlines, the same on every
+// page. The cell for the current page is a solid cobalt block with its type
+// open; the rest sit closed and open under the pointer. No menu: every control
+// stays on screen from 320px up, because the width axis can close far enough.
+// No router: this switches App's view state.
 
 import { useEffect, useRef, useState } from 'react'
 import type { View } from '../types'
 import { useCart } from '../cart/CartContext'
-import { useMagnetic } from '../hooks/useMagnetic'
-
-interface NavItem {
-  key: View
-  label: string
-}
-
-const ITEMS: NavItem[] = [
-  { key: 'home',       label: 'Home' },
-  { key: 'shop',       label: 'Collection' },
-  { key: 'ghost',      label: 'Ghost' },
-  { key: 'experience', label: 'Experience' },
-]
 
 export interface NavProps {
   view: View
   onNavigate: (v: View) => void
+  /** Kept for callers. There is one bar now, so both values draw the same thing. */
   tone?: 'default' | 'loud'
 }
 
@@ -48,120 +33,75 @@ function useBagBump(count: number): boolean {
   return bump
 }
 
-export function Nav({ view, onNavigate, tone = 'default' }: NavProps) {
+const CELL =
+  'gauge-host ring-in flex min-w-[2.75rem] shrink-0 items-center border-l border-white/20 px-[7px] ' +
+  'min-[360px]:px-[9px] sm:px-4 lg:px-6 text-[0.8rem] min-[360px]:text-[0.86rem] sm:text-[1rem] ' +
+  'font-bold uppercase tracking-[-0.01em] transition-colors duration-150'
+
+interface NavCellProps {
+  current: boolean
+  onClick: () => void
+  word: string
+  /** The page's own next step, picked out in periwinkle (home only). */
+  next?: boolean
+}
+
+function NavCell({ current, onClick, word, next = false }: NavCellProps) {
+  const ground = current ? 'bg-accent-deep text-white' : 'hover:bg-white/10'
+  return (
+    <button
+      onClick={onClick}
+      aria-current={current ? 'page' : undefined}
+      className={`${CELL} ${ground} ${next ? 'text-accent-light' : ''}`}
+    >
+      <span data-hold={word} className="nav-word gauge-hold">
+        <span className={`gauge whitespace-nowrap ${current ? 'gauge-on' : ''}`}>{word}</span>
+      </span>
+    </button>
+  )
+}
+
+export function Nav({ view, onNavigate }: NavProps) {
   const { count, open } = useCart()
-  const magnetic = useMagnetic(0.22)
   const bump = useBagBump(count)
-  const bagLabel = `Open bag, ${count} item${count === 1 ? '' : 's'}`
-
-  if (tone === 'loud') {
-    return (
-      <header className="nav-loud sticky top-0 z-40 bg-ink text-paper">
-        {/* Phones: the bar condenses (narrower width axis, smaller size) rather than
-            dropping anything, because the bag has to stay reachable. */}
-        <div className="nav-shell flex h-16 items-center gap-3 px-4 sm:gap-8 sm:px-6 lg:px-10">
-          <button
-            onClick={() => onNavigate('home')}
-            aria-label="Buddington, home"
-            className="film-display shrink-0 text-[0.9rem] uppercase text-paper transition-colors duration-150 hover:text-accent-light max-sm:[font-stretch:74%] sm:text-[1.35rem]"
-          >
-            Buddington
-          </button>
-
-          <button
-            onClick={() => onNavigate('shop')}
-            className="film-display min-w-0 shrink text-[0.9rem] uppercase text-accent-light underline decoration-2 underline-offset-[6px] transition-colors duration-150 hover:text-paper max-sm:[font-stretch:74%] sm:text-[1.35rem]"
-          >
-            Shop the collection
-          </button>
-
-          <nav aria-label="Site" className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            {ITEMS.filter(i => i.key === 'ghost' || i.key === 'experience').map(item => (
-              <button
-                key={item.key}
-                onClick={() => onNavigate(item.key)}
-                className="hidden rounded-full px-3 py-1.5 text-[0.85rem] text-paper/70 transition-colors duration-150 hover:bg-white/10 hover:text-paper md:inline-block"
-              >
-                {item.label}
-              </button>
-            ))}
-            <button
-              onClick={open}
-              aria-label={bagLabel}
-              className={`shrink-0 rounded-full border border-paper/30 px-3 py-1.5 text-[0.85rem] sm:px-4 font-medium text-paper transition-colors duration-150 hover:border-paper hover:bg-paper hover:text-ink active:scale-[0.97] ${bump ? 'bump' : ''}`}
-            >
-              Bag{count > 0 ? ` · ${count}` : ''}
-            </button>
-          </nav>
-        </div>
-        <div
-          className="scroll-rail absolute inset-x-0 bottom-0 h-[3px] bg-accent-light"
-          aria-hidden="true"
-        />
-      </header>
-    )
-  }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-hair bg-paper/80 backdrop-blur-xl">
-      <div className="nav-shell mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* Wordmark: the label drops on the narrowest phones so the nav fits */}
+    <header className="sticky top-0 z-40 bg-ink text-paper">
+      <div className="flex h-16 items-stretch">
         <button
           onClick={() => onNavigate('home')}
-          className="group flex shrink-0 items-center gap-2.5"
           aria-label="Buddington, home"
+          aria-current={view === 'home' ? 'page' : undefined}
+          className="gauge-host ring-in flex shrink-0 items-center pl-2.5 pr-2 min-[360px]:pl-4 sm:px-6 lg:px-10"
         >
-          <span
-            className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.8rem] font-semibold text-white transition-transform duration-300 group-hover:scale-105"
-            aria-hidden="true"
-          >
-            B
-          </span>
-          <span className="hidden text-[1.05rem] font-semibold tracking-tight text-ink min-[420px]:inline">
+          <span className="nav-mark gauge text-[0.86rem] font-extrabold uppercase tracking-[-0.02em] min-[360px]:text-[0.95rem] sm:text-[1.35rem]">
             Buddington
           </span>
-          <span className="hidden font-jp text-xs text-mute md:inline">バディントン</span>
         </button>
 
-        {/* Nav items: scrollable on small screens. `ml-auto` (not justify-end)
-            keeps the row right-aligned without pushing the first item past the
-            unreachable left edge when it overflows. */}
-        <nav className="no-scrollbar ml-auto flex min-w-0 items-center gap-1 overflow-x-auto sm:gap-2">
-          {ITEMS.map(item => {
-            const active = view === item.key || (item.key === 'shop' && view === 'product')
-            return (
-              <button
-                key={item.key}
-                onClick={() => onNavigate(item.key)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[0.85rem] transition-colors duration-200 ${
-                  active
-                    ? 'bg-paper-2 font-medium text-ink'
-                    : 'text-mute hover:bg-paper-2 hover:text-ink'
-                }`}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-
-          {/* Bag */}
+        <nav aria-label="Site" className="ml-auto flex items-stretch">
+          <NavCell
+            word="Collection"
+            current={view === 'shop' || view === 'product'}
+            next={view === 'home'}
+            onClick={() => onNavigate('shop')}
+          />
+          <NavCell word="Ghost" current={view === 'ghost'} onClick={() => onNavigate('ghost')} />
+          <NavCell word="Experience" current={view === 'experience'} onClick={() => onNavigate('experience')} />
           <button
-            ref={magnetic}
             onClick={open}
-            aria-label={bagLabel}
-            className={`btn-primary magnetic ml-1 shrink-0 px-4 py-1.5 text-[0.85rem] ${bump ? 'bump' : ''}`}
+            aria-label={`Open bag, ${count} item${count === 1 ? '' : 's'}`}
+            className={`${CELL} nav-bag justify-center gap-[0.35em] sm:min-w-[6rem] ${
+              count > 0 ? 'bg-paper text-ink hover:bg-accent-light' : 'hover:bg-white/10'
+            } ${bump ? 'bump' : ''}`}
           >
-            Bag{count > 0 ? ` · ${count}` : ''}
+            Bag{count > 0 && <span className="tabular-nums">{count}</span>}
           </button>
         </nav>
       </div>
-
-      {/* Reading-progress rail: scaleX is driven by --sp on the scroll
-          container (useScrollChrome), so it costs no renders. */}
-      <div
-        className="scroll-rail absolute inset-x-0 bottom-0 h-[2px] bg-accent"
-        aria-hidden="true"
-      />
+      {/* Reading progress. scaleX comes from --sp on the scroll container
+          (useScrollChrome), so it costs no renders. */}
+      <div className="scroll-rail absolute inset-x-0 bottom-0 h-[3px] bg-accent-light" aria-hidden="true" />
     </header>
   )
 }

@@ -1,16 +1,29 @@
 // FILE: src/components/CartDrawer.tsx
-// Global bag drawer + checkout flow. Rendered once at the app root so it floats
-// above every view (editorial screens and the 3D experience). Product-site
-// grammar: white ground, rounded fields, one accent CTA.
-// Checkout is a self-contained mock (no payment backend) — it validates the
-// form, then clears the bag and shows a confirmation.
+// The bag and checkout. One panel hung from the right edge of the bar, ruled
+// into cells like every other page. Rendered at the app root so it sits above
+// every view. Checkout is a self-contained demonstration with no payment
+// backend: it validates the form, clears the bag and says so.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCart, formatMoney, lineKey } from '../cart/CartContext'
+import type { CartItem } from '../cart/CartContext'
+import { SIZES, getSampleImage } from '../data/products'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { ApplePayButton } from './ApplePayButton'
+import { AssetPlate } from './AssetPlate'
 
 type Stage = 'bag' | 'checkout' | 'done'
+
+const CLOSE_MS = 240
+
+const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.08em]'
+const SLAB =
+  'gauge-host ring-in flex h-[4.5rem] w-full items-center justify-between bg-accent-deep px-4 text-left text-white ' +
+  'transition-colors duration-150 hover:bg-ink sm:px-6 disabled:cursor-not-allowed disabled:bg-fog disabled:text-mute'
+
+const HEAD_CELL =
+  'ring-in border-l border-white/20 px-3.5 text-[0.95rem] font-bold uppercase tracking-[-0.01em] ' +
+  'transition-colors duration-150 hover:bg-white/10 sm:px-6 sm:text-[1rem]'
 
 export function CartDrawer() {
   const { items, count, subtotal, isOpen, close, setQty, setSize, removeItem, clear } = useCart()
@@ -21,81 +34,79 @@ export function CartDrawer() {
   // control that opened it on close.
   useDialogFocus(panelRef, isOpen)
 
-  // Reset to the bag stage whenever the drawer is reopened.
-  useEffect(() => { if (isOpen) setStage(s => (s === 'done' ? 'done' : 'bag')) }, [isOpen])
+  const handleClose = useCallback(() => {
+    close()
+    // Let the panel leave before a finished order is cleared off it.
+    window.setTimeout(() => setStage('bag'), CLOSE_MS)
+  }, [close])
 
-  // Esc closes; lock body scroll while open.
   useEffect(() => {
     if (!isOpen) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen, close])
-
-  const handleClose = () => {
-    close()
-    // Allow the closing animation to finish before resetting a completed order.
-    window.setTimeout(() => setStage('bag'), 300)
-  }
+  }, [isOpen, handleClose])
 
   return (
+    // Hidden, not just transparent, when closed: that is what keeps its controls
+    // out of the tab order. Leaving, it waits for the panel to slide away first.
     <div
-      className={`fixed inset-0 z-[60] ${isOpen ? '' : 'invisible pointer-events-none'}`}
+      className={`fixed inset-0 z-[60] ${isOpen ? '' : 'pointer-events-none invisible'}`}
+      style={isOpen ? undefined : { transition: `visibility 0s linear ${CLOSE_MS}ms` }}
       aria-hidden={!isOpen}
     >
-      {/* Backdrop */}
       <div
         onClick={handleClose}
-        className={`absolute inset-0 bg-ink/40 backdrop-blur-[3px] transition-opacity duration-300 ${
+        className={`absolute inset-0 bg-ink/60 transition-opacity duration-200 ease-out motion-reduce:transition-none ${
           isOpen ? 'opacity-100' : 'opacity-0'
         }`}
       />
 
-      {/* Panel. `invisible` on the wrapper (not just opacity) is what keeps the
-          closed drawer's controls out of the keyboard tab order. */}
       <aside
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Shopping bag"
-        className={`absolute right-0 top-0 flex h-full w-[min(92vw,440px)] flex-col bg-paper text-ink shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`absolute right-0 top-0 flex h-full w-full flex-col bg-paper text-ink transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none sm:w-[33rem] ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        {/* Header */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-hair px-6">
-          <span className="text-[0.95rem] font-medium text-ink">
-            {stage === 'checkout' ? 'Checkout' : stage === 'done' ? 'Order placed' : `Bag · ${count}`}
-          </span>
-          <button
-            onClick={handleClose}
-            aria-label="Close bag"
-            className="grid h-8 w-8 place-items-center rounded-full text-lg leading-none text-mute transition-colors hover:bg-paper-2 hover:text-ink focus-visible:outline-accent"
-          >
-            ✕
-          </button>
+        <div className="flex h-16 shrink-0 items-stretch justify-between bg-ink text-paper">
+          <h2 className={`flex items-center px-4 text-[1.2rem] [font-stretch:88%] sm:px-6 sm:text-[1.35rem] sm:[font-stretch:112%] ${TITLE}`}>
+            {stage === 'checkout' ? 'Checkout' : stage === 'done' ? 'Order placed' : 'Bag'}
+            {stage === 'bag' && count > 0 && <span className="ml-[0.4em] tabular-nums">{count}</span>}
+          </h2>
+          <div className="flex items-stretch">
+            {stage === 'checkout' && (
+              <button onClick={() => setStage('bag')} aria-label="Back to bag" className={HEAD_CELL}>
+                Back
+              </button>
+            )}
+            <button onClick={handleClose} aria-label="Close bag" className={HEAD_CELL}>
+              Close
+            </button>
+          </div>
         </div>
 
         {stage === 'bag' && (
           <BagStage
             items={items}
+            count={count}
             subtotal={subtotal}
             setQty={setQty}
             setSize={setSize}
             removeItem={removeItem}
             onCheckout={() => setStage('checkout')}
+            onLeave={handleClose}
           />
         )}
-
         {stage === 'checkout' && (
           <CheckoutStage
             items={items}
             subtotal={subtotal}
-            onBack={() => setStage('bag')}
             onPlaced={() => { clear(); setStage('done') }}
           />
         )}
-
         {stage === 'done' && <DoneStage onClose={handleClose} />}
       </aside>
     </div>
@@ -103,26 +114,33 @@ export function CartDrawer() {
 }
 
 // ── Bag ──────────────────────────────────────────────────────────────────────
+
 interface BagStageProps {
-  items: ReturnType<typeof useCart>['items']
+  items: CartItem[]
+  count: number
   subtotal: number
   setQty: (key: string, qty: number) => void
   setSize: (key: string, size: string) => void
   removeItem: (key: string) => void
   onCheckout: () => void
+  onLeave: () => void
 }
 
-const SIZES = ['XS', 'S', 'M', 'L', 'XL'] as const
+function BagStage({ items, count, subtotal, setQty, setSize, removeItem, onCheckout, onLeave }: BagStageProps) {
+  const listRef = useRef<HTMLUListElement>(null)
+  // Sizing or removing a line takes the pressed control away with it. Focus goes
+  // to the list, not to nowhere.
+  const keepFocus = () => requestAnimationFrame(() => listRef.current?.focus({ preventScroll: true }))
 
-function BagStage({ items, subtotal, setQty, setSize, removeItem, onCheckout }: BagStageProps) {
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-        <div className="grid h-12 w-12 place-items-center rounded-full bg-paper-2 text-xl" aria-hidden="true">
-          ⌀
-        </div>
-        <p className="text-[1.15rem] font-medium text-ink">Your bag is empty</p>
-        <p className="text-[0.88rem] text-mute">Add a piece to begin.</p>
+      <div className="flex flex-1 flex-col justify-between">
+        <p className={`px-4 pt-10 text-[clamp(2.8rem,13vw,4.6rem)] leading-[0.88] tracking-[-0.035em] [font-stretch:112%] sm:px-6 ${TITLE}`}>
+          Nothing<br />in here<br />yet.
+        </p>
+        <button onClick={onLeave} className={SLAB}>
+          <span className={`add-word gauge text-[1.3rem] ${TITLE}`}>Keep looking</span>
+        </button>
       </div>
     )
   }
@@ -132,223 +150,311 @@ function BagStage({ items, subtotal, setQty, setSize, removeItem, onCheckout }: 
 
   return (
     <>
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-        {items.map((item, i) => {
+      <ul ref={listRef} tabIndex={-1} aria-label="Pieces in the bag" className="flex-1 overflow-y-auto outline-none">
+        {items.map(item => {
           const key = lineKey(item)
           return (
-          <div
-            key={key}
-            className="deal-in flex gap-4"
-            style={{ animationDelay: `${Math.min(i, 6) * 55}ms` }}
-          >
-            <div className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-paper-2">
-              <img src={item.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.98rem] font-medium leading-tight text-ink">{item.name}</p>
-              <p className="mt-0.5 font-mono text-[0.68rem] text-mute">
-                {item.code}{item.size ? ` · Size ${item.size}` : ''}
-              </p>
-              <p className="mt-1 text-[0.85rem] text-mute">{formatMoney(item.price, item.currency)}</p>
-
-              {/* A line added by quick-add has no size yet. Ask here rather
-                  than guessing one on the customer's behalf. */}
-              {!item.size && (
-                <div className="mt-2 rounded-lg bg-paper-2 p-2">
-                  <p className="mb-1.5 text-[0.72rem] font-medium text-ink">Choose a size</p>
-                  <div className="flex flex-wrap gap-1">
-                    {SIZES.map(s => (
-                      <button
-                        key={s}
-                        onClick={() => setSize(key, s)}
-                        aria-label={`Set size ${s} for ${item.name}`}
-                        className="h-7 min-w-[2rem] rounded-full border border-hair bg-paper px-2 text-[0.72rem] text-ink transition-colors hover:border-accent hover:text-accent focus-visible:outline-accent"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="mt-2.5 flex items-center justify-between">
-                <div className="flex items-center rounded-full border border-hair">
-                  <button
-                    onClick={() => setQty(key, item.qty - 1)}
-                    aria-label={`Decrease quantity of ${item.name}`}
-                    className="flex h-7 w-7 items-center justify-center rounded-l-full text-mute transition-colors hover:text-ink focus-visible:outline-accent"
-                  >−</button>
-                  <span className="w-7 text-center font-mono text-[0.75rem] text-ink">{item.qty}</span>
-                  <button
-                    onClick={() => setQty(key, item.qty + 1)}
-                    aria-label={`Increase quantity of ${item.name}`}
-                    className="flex h-7 w-7 items-center justify-center rounded-r-full text-mute transition-colors hover:text-ink focus-visible:outline-accent"
-                  >+</button>
-                </div>
-                <button
-                  onClick={() => removeItem(key)}
-                  aria-label={`Remove ${item.name} from bag`}
-                  className="text-[0.78rem] text-mute transition-colors hover:text-signal focus-visible:outline-accent"
-                >Remove</button>
-              </div>
-            </div>
-          </div>
+            <Line
+              key={key}
+              item={item}
+              onQty={q => { setQty(key, q); if (q < 1) keepFocus() }}
+              onSize={s => { setSize(key, s); keepFocus() }}
+              onRemove={() => { removeItem(key); keepFocus() }}
+            />
           )
         })}
-      </div>
+      </ul>
 
-      <div className="shrink-0 border-t border-hair px-6 py-5">
-        <div className="mb-4 flex items-center justify-between">
-          <span className="text-[0.9rem] text-mute">Subtotal</span>
-          <span className="text-[1rem] font-medium text-ink">{formatMoney(subtotal, currency)}</span>
-        </div>
-        <button
-          onClick={onCheckout}
-          disabled={unsized > 0}
-          className="btn-primary w-full py-3 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Checkout
-        </button>
-        <p className="mt-3 text-center text-[0.75rem] text-mute" role="status">
+      <div className="shrink-0 border-t border-ink pb-[env(safe-area-inset-bottom)]">
+        <Total label="Subtotal" note={`${count} ${count === 1 ? 'piece' : 'pieces'}`} amount={formatMoney(subtotal, currency)} />
+        <p role="status" className={`px-4 pb-4 text-[0.95rem] leading-snug sm:px-6 ${unsized > 0 ? 'font-semibold text-signal' : 'text-mute'}`}>
           {unsized > 0
             ? `Choose a size for ${unsized} item${unsized === 1 ? '' : 's'} to continue`
-            : 'Taxes & shipping calculated at checkout'}
+            : 'This is a demonstration store. Nothing is added for tax or delivery.'}
         </p>
+        <button onClick={onCheckout} disabled={unsized > 0} className={SLAB}>
+          <span className={`add-word gauge text-[1.4rem] ${TITLE}`}>Checkout</span>
+        </button>
       </div>
     </>
   )
 }
 
+interface LineProps {
+  item: CartItem
+  onQty: (qty: number) => void
+  onSize: (size: string) => void
+  onRemove: () => void
+}
+
+const STEP = 'ring-in grid h-11 w-11 place-items-center text-[1.25rem] font-light transition-colors duration-150 hover:bg-ink hover:text-paper'
+
+function Line({ item, onQty, onSize, onRemove }: LineProps) {
+  return (
+    <li className="grid grid-cols-[5.5rem_minmax(0,1fr)] border-b min-[400px]:grid-cols-[6.5rem_minmax(0,1fr)] border-ink sm:grid-cols-[8rem_minmax(0,1fr)]">
+      <AssetPlate
+        src={getSampleImage(item.id) ?? (item.image || undefined)}
+        label={item.code}
+        tone="fog"
+        className="h-full min-h-[8.75rem] border-r border-ink"
+      />
+      <div className="flex min-w-0 flex-col justify-between">
+        <div className="px-3.5 pb-3 pt-3 sm:px-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className={`text-[1.2rem] leading-[1] [font-stretch:80%] sm:text-[1.35rem] ${TITLE}`}>{item.name}</p>
+            <p className="shrink-0 text-[1.05rem] font-semibold tabular-nums">{formatMoney(item.price * item.qty, item.currency)}</p>
+          </div>
+          <p className="mt-1.5 flex flex-wrap items-baseline gap-x-3 text-[0.92rem] text-mute">
+            {item.size && <span className="font-semibold text-ink">Size {item.size}</span>}
+            <span className="font-mono text-[0.8rem]">{item.code}</span>
+            {item.qty > 1 && <span className="tabular-nums">{formatMoney(item.price, item.currency)} each</span>}
+          </p>
+        </div>
+
+        {/* A line added by quick-add has no size yet. Ask here rather than
+            guessing one on the customer's behalf. */}
+        {!item.size && (
+          <div role="group" aria-label={`Choose a size for ${item.name}`}>
+            <p className="px-3.5 pb-2 text-[0.92rem] font-semibold text-signal sm:px-4">Choose a size</p>
+            <div className="grid grid-cols-5 gap-px border-t border-ink bg-ink">
+              {SIZES.map(s => (
+                <button
+                  key={s}
+                  onClick={() => onSize(s)}
+                  aria-label={`Set size ${s} for ${item.name}`}
+                  className="gauge-host ring-in h-11 bg-paper text-[1rem] font-bold transition-colors duration-150 hover:bg-ink hover:text-paper"
+                >
+                  <span className="size-word gauge">{s}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-stretch border-t border-ink">
+          <button onClick={() => onQty(item.qty - 1)} aria-label={`Decrease quantity of ${item.name}`} className={STEP}>−</button>
+          <span className="grid w-10 place-items-center text-[1.05rem] font-semibold tabular-nums">{item.qty}</span>
+          <button onClick={() => onQty(item.qty + 1)} aria-label={`Increase quantity of ${item.name}`} className={`${STEP} !w-[2.8rem] border-r border-ink`}>+</button>
+          <button
+            onClick={onRemove}
+            aria-label={`Remove ${item.name} from bag`}
+            className="ring-in ml-auto border-l border-ink px-4 text-[0.92rem] font-semibold transition-colors duration-150 hover:bg-ink hover:text-paper"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function Total({ label, note, amount }: { label: string; note: string; amount: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 px-4 pb-1.5 pt-4 sm:px-6">
+      <p className="text-[1.05rem] font-semibold">
+        {label} <span className="ml-2 font-normal text-mute">{note}</span>
+      </p>
+      <p className="text-[2rem] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{amount}</p>
+    </div>
+  )
+}
+
 // ── Checkout ─────────────────────────────────────────────────────────────────
+
+interface FieldSpec {
+  name: string
+  label: string
+  type?: string
+  autoComplete?: string
+  inputMode?: 'numeric' | 'email'
+  placeholder?: string
+  /** Sits beside the next half field from phone width up. */
+  half?: boolean
+  /** Returns what is wrong, in the customer's words, or nothing. */
+  check: (value: string) => string | undefined
+}
+
+const need = (message: string) => (v: string) => (v ? undefined : message)
+const digits = (v: string) => v.replace(/\D/g, '')
+
+const GROUPS: { legend: string; note?: string; fields: FieldSpec[] }[] = [
+  {
+    legend: 'Contact',
+    fields: [
+      {
+        name: 'email', label: 'Email', type: 'email', autoComplete: 'email', inputMode: 'email',
+        check: v => (!v ? 'Enter your email' : /^\S+@\S+\.\S+$/.test(v) ? undefined : 'That email is missing something'),
+      },
+    ],
+  },
+  {
+    legend: 'Shipping',
+    fields: [
+      { name: 'first', label: 'First name', autoComplete: 'given-name', half: true, check: need('Enter a first name') },
+      { name: 'last', label: 'Last name', autoComplete: 'family-name', half: true, check: need('Enter a last name') },
+      { name: 'address', label: 'Address', autoComplete: 'street-address', check: need('Enter an address') },
+      { name: 'city', label: 'City', autoComplete: 'address-level2', half: true, check: need('Enter a city') },
+      { name: 'postcode', label: 'Postcode', autoComplete: 'postal-code', half: true, check: need('Enter a postcode') },
+    ],
+  },
+  {
+    legend: 'Payment',
+    note: 'Any made-up number will do.',
+    fields: [
+      {
+        name: 'card', label: 'Card number', inputMode: 'numeric', autoComplete: 'off', placeholder: '0000 0000 0000 0000',
+        check: v => (!v ? 'Enter a card number' : digits(v).length >= 12 && digits(v).length <= 19 ? undefined : 'A card number has 12 to 19 digits'),
+      },
+      {
+        name: 'exp', label: 'Expiry', inputMode: 'numeric', autoComplete: 'off', placeholder: 'MM / YY', half: true,
+        check: v => (!v ? 'Enter the expiry' : /^(0[1-9]|1[0-2])\s*\/?\s*\d{2}$/.test(v) ? undefined : 'Use month and year, as 09 / 43'),
+      },
+      {
+        name: 'cvc', label: 'CVC', inputMode: 'numeric', autoComplete: 'off', placeholder: '000', half: true,
+        check: v => (!v ? 'Enter the CVC' : /^\d{3,4}$/.test(v) ? undefined : 'Three or four digits'),
+      },
+    ],
+  },
+]
+
 interface CheckoutStageProps {
-  items: ReturnType<typeof useCart>['items']
+  items: CartItem[]
   subtotal: number
-  onBack: () => void
   onPlaced: () => void
 }
 
-function CheckoutStage({ items, subtotal, onBack, onPlaced }: CheckoutStageProps) {
+function CheckoutStage({ items, subtotal, onPlaced }: CheckoutStageProps) {
   const [submitting, setSubmitting] = useState(false)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const headRef = useRef<HTMLParagraphElement>(null)
   const currency = items[0]?.currency ?? '£'
+  const count = items.reduce((n, i) => n + i.qty, 0)
+  const wrong = Object.keys(errors).length
 
-  const onSubmit = (e: React.FormEvent) => {
+  // The Checkout button that was pressed is gone; focus moves to the new step.
+  useEffect(() => { headRef.current?.focus({ preventScroll: true }) }, [])
+
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (submitting) return
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const found: Record<string, string> = {}
+    for (const f of GROUPS.flatMap(g => g.fields)) {
+      const problem = f.check(String(data.get(f.name) ?? '').trim())
+      if (problem) found[f.name] = problem
+    }
+    setErrors(found)
+    const first = Object.keys(found)[0]
+    if (first) {
+      form.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+      return
+    }
     setSubmitting(true)
-    // Mock payment — no backend. Brief delay reads as processing.
+    // No backend. A brief delay reads as processing.
     window.setTimeout(() => { setSubmitting(false); onPlaced() }, 900)
   }
 
+  const clearError = (name: string) => {
+    if (!errors[name]) return
+    const { [name]: _gone, ...rest } = errors
+    setErrors(rest)
+  }
+
   return (
-    <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
+    <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+      <div className="flex-1 overflow-y-auto">
         {/* Express checkout. Renders only where Apple Pay genuinely works. */}
         <ApplePayButton items={items} subtotal={subtotal} currency={currency} onPaid={onPlaced} />
 
         {/* Said plainly, because a card form that looks real and takes nothing
             is worse than one that admits what it is. */}
-        <p className="rounded-lg bg-paper-2 px-3 py-2 text-[0.74rem] leading-relaxed text-mute">
+        <p ref={headRef} tabIndex={-1} className="border-b border-ink bg-fog px-4 py-3.5 text-[0.95rem] leading-snug outline-none sm:px-6">
           Demonstration checkout: no card is charged and no details are sent anywhere.
         </p>
 
-        <Fieldset legend="Contact">
-          <Field label="Email" type="email" name="email" autoComplete="email" required />
-        </Fieldset>
-
-        <Fieldset legend="Shipping">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="First name" name="first" autoComplete="given-name" required />
-            <Field label="Last name" name="last" autoComplete="family-name" required />
-          </div>
-          <Field label="Address" name="address" autoComplete="street-address" required />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="City" name="city" autoComplete="address-level2" required />
-            <Field label="Postcode" name="postcode" autoComplete="postal-code" required />
-          </div>
-        </Fieldset>
-
-        <Fieldset legend="Payment">
-          <Field label="Card number" name="card" inputMode="numeric" placeholder="•••• •••• •••• ••••" required />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Expiry" name="exp" placeholder="MM / YY" required />
-            <Field label="CVC" name="cvc" inputMode="numeric" placeholder="•••" required />
-          </div>
-        </Fieldset>
+        {GROUPS.map(g => (
+          <fieldset key={g.legend} className="min-w-0">
+            <legend className={`float-left w-full px-4 pb-2.5 pt-5 text-[1.3rem] leading-none [font-stretch:80%] sm:px-6 ${TITLE}`}>
+              {g.legend}
+              {g.note && <span className="ml-3 text-[0.92rem] font-normal normal-case tracking-normal text-mute [font-stretch:100%]">{g.note}</span>}
+            </legend>
+            <div className="clear-both grid grid-cols-2 gap-px border-y border-ink bg-ink">
+              {g.fields.map(f => (
+                <Field key={f.name} spec={f} error={errors[f.name]} onChange={() => clearError(f.name)} />
+              ))}
+            </div>
+          </fieldset>
+        ))}
       </div>
 
-      <div className="shrink-0 border-t border-hair px-6 py-5">
-        <div className="mb-4 flex items-center justify-between">
-          <span className="text-[0.9rem] text-mute">Total</span>
-          <span className="text-[1rem] font-medium text-ink">{formatMoney(subtotal)}</span>
-        </div>
-        <button type="submit" disabled={submitting} className="btn-primary w-full py-3 disabled:opacity-60">
-          {submitting ? 'Processing…' : `Pay ${formatMoney(subtotal)}`}
-        </button>
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-3 w-full text-[0.82rem] text-mute transition-colors hover:text-ink focus-visible:outline-accent"
-        >
-          ← Back to bag
+      <div className="shrink-0 border-t border-ink pb-[env(safe-area-inset-bottom)]">
+        <Total label="Total" note={`${count} ${count === 1 ? 'piece' : 'pieces'}`} amount={formatMoney(subtotal, currency)} />
+        <p role="alert" className="min-h-[1rem] px-4 pb-2.5 text-[0.95rem] font-semibold leading-snug text-signal sm:px-6">
+          {wrong > 0 ? `${wrong} ${wrong === 1 ? 'field needs' : 'fields need'} another look.` : ''}
+        </p>
+        <button type="submit" aria-disabled={submitting} className={SLAB}>
+          <span className={`add-word gauge text-[1.4rem] ${TITLE}`}>
+            {submitting ? 'Processing' : `Pay ${formatMoney(subtotal, currency)}`}
+          </span>
         </button>
       </div>
     </form>
   )
 }
 
-function Fieldset({ legend, children }: { legend: string; children: React.ReactNode }) {
+function Field({ spec, error, onChange }: { spec: FieldSpec; error?: string; onChange: () => void }) {
+  const { name, label, half, type = 'text', autoComplete, inputMode, placeholder } = spec
+  const errorId = `${name}-error`
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 text-[0.85rem] font-medium text-ink">{legend}</legend>
-      {children}
-    </fieldset>
-  )
-}
-
-function Field({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[0.78rem] text-mute">{label}</span>
+    <label className={`field relative block bg-paper px-4 pb-2 pt-2.5 sm:px-6 ${half ? '' : 'col-span-2'} ${error ? 'is-wrong' : ''}`}>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-[0.9rem] leading-tight">
+        <span className={error ? 'font-semibold text-signal' : 'text-mute'}>{label}</span>
+        {error && <span id={errorId} className="font-semibold text-signal">{error}</span>}
+      </span>
       <input
-        {...props}
-        className="h-11 rounded-lg border border-hair bg-paper px-3 text-[0.88rem] text-ink transition-colors placeholder:text-mute/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+        name={name}
+        type={type}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        placeholder={placeholder}
+        required
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onChange={onChange}
+        className="mt-0.5 h-8 w-full bg-transparent text-[1.12rem] font-medium text-ink outline-none placeholder:font-normal placeholder:text-mute"
       />
     </label>
   )
 }
 
 // ── Confirmation ─────────────────────────────────────────────────────────────
+
 function DoneStage({ onClose }: { onClose: () => void }) {
-  const ref = (Math.floor(Math.random() * 9000) + 1000).toString()
+  const [ref] = useState(() => (Math.floor(Math.random() * 9000) + 1000).toString())
+  const headRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { headRef.current?.focus({ preventScroll: true }) }, [])
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-      {/* The tick draws itself rather than popping in — the one flourish the
-          confirmation gets. */}
-      <svg
-        viewBox="0 0 48 48"
-        className="h-14 w-14 text-accent"
-        fill="none"
-        aria-hidden="true"
+    <div className="flex flex-1 flex-col justify-between bg-accent-deep text-white">
+      <div className="px-4 pt-10 sm:px-6">
+        <p
+          ref={headRef}
+          tabIndex={-1}
+          className={`type-opens text-[clamp(3.4rem,17vw,6.4rem)] leading-[0.84] tracking-[-0.04em] outline-none ${TITLE}`}
+        >
+          Thank<br />you.
+        </p>
+        <p className="mt-7 max-w-[24rem] text-[1.1rem] leading-relaxed">
+          Order <span className="font-mono text-[1rem]">BDG-{ref}</span> is placed. This was a
+          demonstration, so nothing was charged and no email is on its way.
+        </p>
+      </div>
+      <button
+        onClick={onClose}
+        className="gauge-host ring-in flex h-[4.5rem] w-full items-center bg-paper px-4 text-left text-ink transition-colors duration-150 hover:bg-ink hover:text-paper sm:px-6"
+        style={{ '--focus': '#3a56e0' } as React.CSSProperties}
       >
-        <circle
-          className="check-ring"
-          cx="24" cy="24" r="21"
-          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-          opacity="0.35"
-        />
-        <path
-          className="check-draw"
-          d="M15 24.5 L21.5 31 L33 19"
-          stroke="currentColor" strokeWidth="2.5"
-          strokeLinecap="round" strokeLinejoin="round"
-        />
-      </svg>
-      <p className="text-[1.5rem] font-medium text-ink">Thank you</p>
-      <p className="max-w-[18rem] text-[0.88rem] leading-relaxed text-mute">
-        Your order <span className="font-mono text-ink">#BDG-{ref}</span> has been placed.
-        A confirmation has been sent to your email.
-      </p>
-      <button onClick={onClose} className="btn-primary mt-2">
-        Continue
+        <span className={`add-word gauge text-[1.4rem] ${TITLE}`}>Continue</span>
       </button>
     </div>
   )

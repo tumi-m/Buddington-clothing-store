@@ -142,9 +142,9 @@ function FilmScene({
 
 /** The three cloths the copy names, and the piece each is cut for. */
 const CLOTHS = [
-  { id: 'obsidian-coat', cloth: 'Wool melton', piece: 'Obsidian Coat' },
-  { id: 'monolith-knit', cloth: 'Heavy merino', piece: 'Monolith Knit' },
-  { id: 'verge-overshirt', cloth: 'Waxed cotton', piece: 'Verge Overshirt' },
+  { id: 'obsidian-coat', cloth: 'Wool melton', piece: 'Obsidian Coat', at: '50% 50%' },
+  { id: 'monolith-knit', cloth: 'Heavy merino', piece: 'Monolith Knit', at: '50% 100%' },
+  { id: 'verge-overshirt', cloth: 'Waxed cotton', piece: 'Verge Overshirt', at: '62% 50%' },
 ] as const
 
 /** A few seconds recorded from the experience. Plays only while on screen, and
@@ -162,7 +162,7 @@ function GaleFilm() {
     return () => io.disconnect()
   }, [])
   return (
-    <video ref={ref} className="film-plane" muted loop playsInline preload="none" poster="/film/gale-poster.webp" aria-hidden="true" tabIndex={-1}>
+    <video ref={ref} className="film-plane gale-film" muted loop playsInline preload="none" poster="/film/gale-poster.webp" aria-hidden="true" tabIndex={-1}>
       <source src="/film/gale.mp4" type="video/mp4" />
     </video>
   )
@@ -306,7 +306,7 @@ export function Home({ onNavigate, onOpenProduct }: HomeProps) {
               className="gauge-host ring-in cloth relative overflow-hidden text-left text-white"
             >
               <Reveal variant="wipe" delay={i * 90} className="absolute inset-0" innerClassName="absolute inset-0">
-                <img src={`/renders/${c.id}-detail.webp`} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                <img src={`/renders/${c.id}-detail.webp`} alt="" loading="lazy" decoding="async" className={`w-full object-cover ${c.id === 'monolith-knit' ? 'absolute bottom-0 h-[128%]' : 'h-full'}`} style={{ objectPosition: c.at }} />
               </Reveal>
               <span className="absolute inset-x-0 bottom-0 bg-ink px-3 py-3 sm:px-4">
                 <span className="gauge block text-[clamp(0.95rem,1.7vw,1.6rem)] font-bold leading-tight">{c.cloth}</span>

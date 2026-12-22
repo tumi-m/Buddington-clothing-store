@@ -1,142 +1,147 @@
 // FILE: src/components/GhostCapsule.tsx
-// GHOST capsule — the one dark screen, kept as a deliberate contrast band.
-// Accent blue on near-black. Honesty line per asset-gen.md.
+// GHOST. The capsule's idea is the layout: every garment is cut into upright
+// strips, every other one in photographic negative and knocked out of line, so
+// the outline breaks exactly where something would look for it. Rest on a piece
+// (hover, focus or tap) and the strips close up and it is whole again.
+// The strips crowd together at the middle of each field, where the garment is.
 
-import { Reveal, WordReveal, Marquee } from './Motion'
+import { useMemo, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { GHOST_PIECES, formatPrice, type GhostPiece } from '../data/products'
+import { useCart } from '../cart/CartContext'
+import { AssetPlate } from './AssetPlate'
 import { FolioBar } from './FolioBar'
 import { FolioFooter } from './FolioFooter'
 
-interface GhostItem {
-  code: string
-  name: string
-  price: string
-  /** Real photograph (public/images/) — rendered monochrome to read as GHOST. */
-  image: string
+/**
+ * A hard-edged mask that is opaque on the negative strips. --shut (1 to 0)
+ * scales every strip to nothing, which is what puts the garment back together.
+ * `crowd` is how much finer the strips are at the centre than at the edges.
+ */
+function stripMask(strips: number, crowd: number): string {
+  const edge = (i: number) => {
+    const t = i / (strips * 2)
+    return 100 * (t + (crowd * Math.sin(2 * Math.PI * t)) / (2 * Math.PI))
+  }
+  const stops: string[] = []
+  for (let i = 0; i < strips; i++) {
+    const from = edge(i * 2 + 1)
+    const width = edge(i * 2 + 2) - from
+    const end = `calc(${from.toFixed(3)}% + ${width.toFixed(3)}% * var(--shut))`
+    stops.push(`transparent ${from.toFixed(3)}%`, `#000 ${from.toFixed(3)}%`, `#000 ${end}`, `transparent ${end}`)
+  }
+  return `linear-gradient(90deg, ${stops.join(', ')})`
 }
 
-const GHOST_ITEMS: GhostItem[] = [
-  { code: 'GHOST-01', name: 'Spectre Shell',   price: '£ 720', image: '/images/IMG_5678.PNG' },
-  { code: 'GHOST-02', name: 'Phantom Hood',    price: '£ 540', image: '/images/IMG_5888.PNG' },
-  { code: 'GHOST-03', name: 'Wraith Trouser',  price: '£ 430', image: '/images/IMG_5912.PNG' },
-]
+interface StripsProps {
+  piece: GhostPiece
+  strips: number
+  crowd?: number
+  className?: string
+  /** Drawn in both tones, so it is cut by the strips along with the garment. */
+  children?: ReactNode
+}
+
+function Strips({ piece, strips, crowd = 0.7, className = '', children }: StripsProps) {
+  const [whole, setWhole] = useState(false)
+  const mask = useMemo(() => stripMask(strips, crowd), [strips, crowd])
+  return (
+    <button
+      type="button"
+      aria-pressed={whole}
+      aria-label={`Show ${piece.name} whole`}
+      onClick={() => setWhole(w => !w)}
+      className={`strips ring-in relative block w-full overflow-hidden bg-paper text-left ${whole ? 'is-whole' : ''} ${className}`}
+    >
+      <span className="absolute inset-0 block text-ink">
+        {children}
+        <AssetPlate src={piece.renders.front} label={piece.code} eager className="strips-garment !absolute inset-0" imgStyle={{ scale: String(piece.zoom) }} />
+      </span>
+      <span
+        aria-hidden="true"
+        className="strips-negative absolute inset-0 block bg-ink text-paper"
+        style={{ maskImage: mask, WebkitMaskImage: mask } as CSSProperties}
+      >
+        {children}
+        <AssetPlate src={piece.renders.front} label={piece.code} eager className="strips-garment !absolute inset-0" imgStyle={{ scale: String(piece.zoom) }} />
+      </span>
+    </button>
+  )
+}
+
+function Ticket({ piece, wide = false }: { piece: GhostPiece; wide?: boolean }) {
+  const { addItem } = useCart()
+  const add = () =>
+    addItem({
+      id: piece.id, code: piece.code, name: piece.name,
+      price: piece.price, currency: piece.currency, image: piece.renders.front,
+    })
+  return (
+    <div className="flex flex-col items-stretch bg-ink text-paper sm:min-h-[6rem] sm:flex-row">
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-10">
+        <div className="min-w-0">
+          <h2 className={`font-extrabold uppercase leading-none tracking-[-0.025em] [font-stretch:80%] [word-spacing:0.08em] ${wide ? 'text-[clamp(1.6rem,3.2vw,2.9rem)]' : 'text-[clamp(1.4rem,2.3vw,2.1rem)]'}`}>
+            {piece.name}
+          </h2>
+          <p className="mt-1.5 font-mono text-[0.82rem] leading-none text-paper/75">{piece.code}</p>
+        </div>
+        <p className="shrink-0 text-[1.15rem] font-semibold tabular-nums lg:text-[1.35rem]">{formatPrice(piece)}</p>
+      </div>
+      <button
+        type="button"
+        onClick={add}
+        aria-label={`Add ${piece.name} to bag`}
+        className={`ring-in min-h-[3.25rem] shrink-0 border-t border-white/25 px-4 text-left text-[1rem] font-bold transition-colors duration-150 hover:bg-accent-deep sm:border-l sm:border-t-0 sm:px-8 ${wide ? 'lg:w-[16rem]' : ''}`}
+      >
+        Add to bag
+      </button>
+    </div>
+  )
+}
 
 export function GhostCapsule() {
+  const [shell, hood, trouser] = GHOST_PIECES
   return (
-    <div className="relative min-h-full bg-dark-bg text-paper">
-      {/* Tiled animated GHOST background — frozen under prefers-reduced-motion */}
-      <div
-        className="ghost-drift pointer-events-none absolute inset-0 opacity-[0.08]"
-        style={{
-          backgroundImage: "url('/generated/ghost-voronoi.svg')",
-          backgroundRepeat: 'repeat',
-        }}
-        aria-hidden="true"
-      />
-      {/* Accent wash */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-[460px]"
-        style={{
-          background:
-            'radial-gradient(60% 100% at 50% 0%, rgba(77,107,254,0.18) 0%, rgba(77,107,254,0) 70%)',
-        }}
-        aria-hidden="true"
-      />
+    <div className="bg-ink text-paper">
+      <h1 className="sr-only">Ghost // A41</h1>
 
-      <div className="relative">
-        <FolioBar roman="IV" section="Ghost" tone="ink" />
+      <Strips piece={shell} strips={11} crowd={0.8} className="h-[calc(100svh-4rem-8rem)] min-h-[26rem] sm:h-[calc(100svh-4rem-6rem)]">
+        <span aria-hidden="true" className="ghost-title">Ghost</span>
+      </Strips>
+      <Ticket piece={shell} wide />
 
-        <section className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-          <Reveal
-            as="span"
-            variant="up"
-            className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 font-mono text-[0.7rem] text-paper/70"
-          >
-            Anti-computer-vision · capsule
-          </Reveal>
+      <section className="grid gap-x-px gap-y-10 border-t border-white/25 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-10 lg:py-28">
+        <p className="text-balance font-bold leading-[1.02] tracking-[-0.025em] lg:col-span-8" style={{ fontSize: 'clamp(1.9rem, 4.3vw, 4.4rem)' }}>
+          A sub-line that breaks silhouette against the gaze of machines: tonal dazzle,
+          interference, and negative space worn as armour.
+        </p>
+        <p className="max-w-[24rem] self-end text-[1.05rem] leading-relaxed text-paper/80 lg:col-span-4 lg:pl-10">
+          Each piece is cut into strips, every other one in negative, so its outline breaks where a
+          machine would look for it. Rest on a piece, or tap it, and it comes back together.
+        </p>
+      </section>
 
-          <WordReveal
-            as="h1"
-            text="Ghost // A41"
-            stagger={90}
-            delay={120}
-            className="mt-6 block max-w-[14ch] text-paper"
-            style={{ fontSize: 'clamp(2.5rem, 6.5vw, 5rem)', lineHeight: 1.02 }}
-          />
-
-          <Reveal
-            as="p"
-            variant="up"
-            delay={340}
-            className="mt-6 max-w-[36rem] text-paper/60"
-            style={{ fontSize: '1.08rem', lineHeight: 1.65 }}
-          >
-            A sub-line that breaks silhouette against the gaze of machines: tonal dazzle,
-            interference, and negative space worn as armour.
-          </Reveal>
-
-          {/* Three GHOST items */}
-          <div className="mt-14 grid grid-cols-1 gap-5 sm:grid-cols-3">
-            {GHOST_ITEMS.map((item, i) => (
-              <Reveal
-                key={item.code}
-                variant="wipe"
-                delay={i * 120}
-                className="group overflow-hidden rounded-xl2 border border-white/10 bg-dark-card transition-all duration-300 hover:-translate-y-0.5 hover:border-accent/40"
-              >
-                <div className="relative overflow-hidden" style={{ aspectRatio: '1 / 1' }}>
-                  {/* Real photograph, rendered monochrome + darkened to read as GHOST */}
-                  <img
-                    src={item.image}
-                    alt={`${item.name}, Ghost capsule`}
-                    loading="lazy"
-                    decoding="async"
-                    className="media-zoom absolute inset-0 h-full w-full object-cover"
-                    style={{ filter: 'grayscale(1) contrast(1.08) brightness(0.72)' }}
-                  />
-                  {/* Ink wash so the image sits in the dark GHOST surface */}
-                  <div
-                    className="pointer-events-none absolute inset-0"
-                    style={{ background: 'linear-gradient(180deg, rgba(11,13,18,0.20), rgba(11,13,18,0.60))' }}
-                    aria-hidden="true"
-                  />
-                  {/* Adversarial dazzle, kept on top at 8% */}
-                  <div
-                    className="pointer-events-none absolute inset-0 opacity-[0.08]"
-                    style={{ backgroundImage: "url('/generated/ghost-dazzle.svg')", backgroundSize: 'cover' }}
-                    aria-hidden="true"
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-3 border-t border-white/10 px-5 py-4">
-                  <div>
-                    <p className="text-[0.95rem] text-paper">{item.name}</p>
-                    <p className="mt-0.5 font-mono text-[0.68rem] text-paper/40">{item.code}</p>
-                  </div>
-                  <span className="shrink-0 text-[0.9rem] font-medium text-accent">{item.price}</span>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        {/* Counter-running ticker — the capsule's own drumbeat */}
-        <div className="border-y border-white/10 py-3.5 text-paper/35">
-          <Marquee
-            items={['Ghost // A41', 'Tonal dazzle', 'Negative space as armour', 'Cape Town — Tokyo']}
-            duration={30}
-            reverse
-          />
+      <div className="grid gap-px border-t border-white/25 bg-white/25 md:grid-cols-12">
+        <div className="flex flex-col bg-ink md:col-span-7">
+          <Strips piece={hood} strips={8} crowd={0.62} className="h-[clamp(24rem,88svh,52rem)]" />
+          <Ticket piece={hood} />
         </div>
-
-        <section className="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8">
-          {/* Honest framing line (asset-gen.md) */}
-          <p className="max-w-[50rem] text-[0.82rem] leading-relaxed text-paper/40">
-            Ghost is an aesthetic homage to adversarial fashion, not a guaranteed defeat of
-            computer vision.
-          </p>
-        </section>
-
-        <FolioFooter tone="ink" />
+        <div className="flex flex-col bg-ink md:col-span-5">
+          <Strips piece={trouser} strips={5} crowd={0.4} className="h-[clamp(24rem,88svh,52rem)]" />
+          <Ticket piece={trouser} />
+        </div>
       </div>
+
+      {/* The honesty line, said at the size of a claim. */}
+      <p className="border-t border-white/25 px-4 py-16 font-bold leading-[1.08] tracking-[-0.02em] text-accent-light sm:px-6 lg:px-10 lg:py-28" style={{ fontSize: 'clamp(1.7rem, 4.3vw, 4.4rem)' }}>
+        <span className="block max-w-[27ch] text-balance">
+          Ghost is an aesthetic homage to adversarial fashion, not a guaranteed defeat of computer
+          vision.
+        </span>
+      </p>
+
+      <FolioBar section="Ghost" tone="ink" photographs={false} />
+      <FolioFooter tone="ink" />
     </div>
   )
 }

@@ -98,7 +98,12 @@ export default function App() {
         {view === 'home' && <Home onNavigate={navigate} onOpenProduct={openProduct} />}
         {view === 'shop' && <Shop onOpenProduct={openProduct} onNavigate={navigate} onViewInElements={enterExperience} />}
         {view === 'product' && product && (
-          <ProductDetail product={product} onBack={() => navigate('shop')} onViewInElements={enterExperience} />
+          <ProductDetail
+            product={product}
+            onBack={() => navigate('shop')}
+            onViewInElements={enterExperience}
+            onOpenProduct={openProduct}
+          />
         )}
         {view === 'product' && !product && (
           <MissingProduct onBack={() => navigate('shop')} />

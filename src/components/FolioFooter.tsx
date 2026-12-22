@@ -1,41 +1,25 @@
 // FILE: src/components/FolioFooter.tsx
-// Page footer. Product-site grammar: a light band with the house line,
-// establishment credit and the Japanese wordmark. tone="ink" for GHOST.
+// The last line of a page: who, where from, and nothing to click. Set left so
+// the sound control, which lives in the right corner, never lands on it.
 
 export interface FolioFooterProps {
   tone?: 'paper' | 'ink'
 }
 
-export function FolioFooter({ tone = 'paper' }: FolioFooterProps) {
+export function FolioFooter({ tone = 'ink' }: FolioFooterProps) {
   const ink = tone === 'ink'
-  const wrap = ink ? 'border-white/10' : 'border-hair bg-paper-2'
-  const txt = ink ? 'text-paper/55' : 'text-mute'
-  const strong = ink ? 'text-paper/85' : 'text-ink'
   return (
-    <footer className={`mt-20 border-t ${wrap}`}>
-      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 py-10 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[0.8rem] font-semibold text-white"
-              aria-hidden="true"
-            >
-              B
-            </span>
-            <span className={`text-[0.95rem] font-semibold tracking-tight ${strong}`}>
-              Buddington
-            </span>
-          </div>
-
-          <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.82rem] ${txt}`}>
-            <span>Est. Cape Town MCMLXXXIV</span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span>Cape Town to Tokyo</span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span className="font-jp">バディントン</span>
-          </div>
-        </div>
-      </div>
+    <footer
+      className={`flex flex-col gap-x-10 gap-y-1.5 border-t px-4 pb-7 pt-6 pr-16 text-[0.92rem] sm:flex-row sm:items-baseline sm:px-6 lg:px-10 ${
+        ink ? 'border-white/25 bg-ink text-paper/75' : 'border-ink bg-paper text-mute'
+      }`}
+    >
+      <span className={`text-[1.05rem] font-extrabold uppercase tracking-[-0.02em] [font-stretch:112%] ${ink ? 'text-paper' : 'text-ink'}`}>
+        Buddington
+      </span>
+      <span>Est. Cape Town MCMLXXXIV</span>
+      <span>Cape Town to Tokyo</span>
+      <span className="font-jp" lang="ja">バディントン</span>
     </footer>
   )
 }

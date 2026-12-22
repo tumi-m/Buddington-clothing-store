@@ -73,30 +73,25 @@ export function ApplePayButton({ items, subtotal, currency, onPaid }: ApplePayBu
   }
 
   return (
-    <div className="mb-3">
+    <div className="border-b border-ink">
       <button
         type="button"
         onClick={pay}
         aria-label={`Pay ${formatMoney(subtotal, currency)} with Apple Pay`}
-        className="flex h-12 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-paper transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99] focus-visible:outline-accent"
+        className="ring-in flex h-16 w-full items-center justify-center gap-1.5 bg-black text-white"
       >
         <AppleMark />
-        <span className="text-[1.02rem] font-medium tracking-tight">Pay</span>
+        <span className="text-[1.3rem] font-semibold tracking-[-0.02em]">Pay</span>
       </button>
 
       {error && (
-        <p role="alert" className="mt-2 text-center text-[0.76rem] text-mute">
+        <p role="alert" className="border-b border-ink px-4 py-3 text-[0.92rem] leading-snug text-signal sm:px-6">
           {error === 'no-processor'
-            ? 'Apple Pay is configured, but no payment processor is connected yet.'
+            ? 'Apple Pay is set up, but no payment processor is connected yet. Nothing was charged.'
             : 'Apple Pay could not be completed. Use the card form below.'}
         </p>
       )}
-
-      <div className="my-4 flex items-center gap-3">
-        <span className="h-px flex-1 bg-hair" />
-        <span className="text-[0.74rem] text-mute">or pay by card</span>
-        <span className="h-px flex-1 bg-hair" />
-      </div>
+      <p className="px-4 py-3 text-[0.92rem] text-mute sm:px-6">Or pay by card</p>
     </div>
   )
 }

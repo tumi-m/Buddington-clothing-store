@@ -4,8 +4,9 @@
 // beside <App/> (main.tsx), never inside a view, so playback survives every
 // navigation. The panel is hidden rather than unmounted when closed, because
 // the embed player inside it is what is making the sound.
-// House grammar: paper panel, ink type, JetBrains Mono labels, 1px hair rules,
-// accent for the active state. No Sacred Red here — screens spend theirs.
+// At rest it is one ink square flush in the corner, so it covers as little of a
+// page as a control can; its name slides out on hover or focus. The panel is
+// ruled like the bag: ink head, two provider cells, hairlines between sections.
 
 import { useEffect, useRef, useState } from 'react'
 import { embedHeight, parseMusicLink, type MusicLink, type MusicProvider } from '../music/links'
@@ -23,9 +24,11 @@ function linkLabel(link: MusicLink): string {
   return `${PROVIDER_NAME[link.provider]} ${link.kind}`
 }
 
-const label = 'text-[0.78rem] font-medium'
-const inkButton = `h-10 w-full rounded-full bg-accent text-white ${label} transition-colors hover:bg-accent-deep focus-visible:outline-accent`
-const textButton = `${label} text-mute hover:text-ink transition-colors focus-visible:outline-accent`
+const TITLE = 'font-extrabold uppercase tracking-[-0.02em] [word-spacing:0.08em]'
+const textButton =
+  'min-h-[2.75rem] text-[0.92rem] font-semibold underline decoration-1 underline-offset-4 transition-colors duration-150 hover:text-accent-deep'
+const DOCK_CELL =
+  'ring-in grid h-11 min-w-[2.75rem] place-items-center text-paper transition-colors duration-150 hover:bg-accent-deep'
 
 export function MusicDock() {
   const m = useMusic()
@@ -53,15 +56,30 @@ export function MusicDock() {
     return () => window.removeEventListener('keydown', onKey)
   }, [m.open, m.setOpen])
 
-  const pillText = np ? `${np.title} · ${np.artist}` : m.embed ? linkLabel(m.embed) : null
+  const playingText = np ? `${np.title}, ${np.artist}` : m.embed ? linkLabel(m.embed) : null
   const playing = np ? np.playing : Boolean(m.embed)
+
+  const transport = np && (
+    <>
+      <button onClick={m.togglePlayback} aria-label={np.playing ? 'Pause' : 'Play'} className={DOCK_CELL}>
+        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
+          <path d={np.playing ? 'M1 0h3.4v12H1zM7.6 0H11v12H7.6z' : 'M1.5 0L11.5 6 1.5 12z'} />
+        </svg>
+      </button>
+      <button onClick={m.nextTrack} aria-label="Next track" className={DOCK_CELL}>
+        <svg viewBox="0 0 12 12" className="h-3 w-3" fill="currentColor" aria-hidden="true">
+          <path d="M0 0l7.6 6L0 12zM8.6 0H12v12H8.6z" />
+        </svg>
+      </button>
+    </>
+  )
 
   return (
     <div
-      className={`fixed z-[55] flex flex-col gap-2 pointer-events-none ${
+      className={`sound-dock pointer-events-none fixed z-[55] flex flex-col ${
         immersive
-          ? 'left-3 sm:left-5 items-start bottom-[calc(9rem+env(safe-area-inset-bottom))] sm:bottom-[9.5rem]'
-          : 'right-3 sm:right-5 items-end bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-6'
+          ? 'hangs left-0 items-start'
+          : 'bottom-[env(safe-area-inset-bottom)] right-0 items-end'
       }`}
     >
       <section
@@ -70,42 +88,40 @@ export function MusicDock() {
         tabIndex={-1}
         aria-label="Sound"
         aria-hidden={!m.open}
-        className={`w-[min(92vw,360px)] flex flex-col bg-paper text-ink border border-hair shadow-2xl outline-none transition duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-          immersive ? 'max-h-[min(34rem,calc(100dvh-13rem))]' : 'max-h-[min(34rem,calc(100dvh-6rem))]'
-        } ${m.open ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-2'}`}
+        className={`sound-panel flex w-screen flex-col border border-ink bg-paper text-ink outline-none sm:w-[25rem] ${
+          immersive ? 'max-h-[min(36rem,calc(100dvh-7rem))] sm:border-l-0' : 'max-h-[min(36rem,calc(100dvh-7rem))] sm:border-r-0'
+        } ${m.open ? 'is-open pointer-events-auto' : ''}`}
       >
-        <header className="flex items-center justify-between px-5 h-12 border-b border-hair shrink-0">
-          <span className={`${label} text-ink`}>
-            SOUND <span className="text-mute">· A41</span>
-          </span>
+        <header className="flex h-14 shrink-0 items-stretch justify-between bg-ink text-paper">
+          <h2 className={`flex items-center px-4 text-[1.2rem] [font-stretch:112%] sm:px-5 ${TITLE}`}>Sound</h2>
           <button
             onClick={() => {
               m.setOpen(false)
               pillRef.current?.focus()
             }}
             aria-label="Close sound"
-            className="font-mono text-base leading-none text-mute hover:text-ink transition-colors focus-visible:outline-accent"
+            className="ring-in border-l border-white/20 px-5 text-[0.95rem] font-bold uppercase tracking-[-0.01em] transition-colors duration-150 hover:bg-white/10"
           >
-            ✕
+            Close
           </button>
         </header>
 
-        <div className="flex gap-6 px-5 pt-3 border-b border-hair shrink-0">
+        <div className="grid shrink-0 grid-cols-2 gap-px border-b border-ink bg-ink">
           {(['spotify', 'apple'] as const).map((t) => (
             <button
               key={t}
               onClick={() => m.setTab(t)}
               aria-pressed={m.tab === t}
-              className={`pb-2 -mb-px ${label} border-b transition-colors focus-visible:outline-accent ${
-                m.tab === t ? 'text-ink border-accent' : 'text-mute border-transparent hover:text-ink'
+              className={`gauge-host ring-in h-12 px-4 text-left text-[1rem] font-bold transition-colors duration-150 sm:px-5 ${
+                m.tab === t ? 'bg-paper text-ink' : 'bg-fog text-mute hover:text-ink'
               }`}
             >
-              {PROVIDER_NAME[t].toUpperCase()}
+              <span className={`provider-word gauge ${m.tab === t ? 'gauge-on' : ''}`}>{PROVIDER_NAME[t]}</span>
             </button>
           ))}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-5">
+        <div className="sound-body min-h-0 flex-1 overflow-y-auto">
           {/* First and stably keyed: switching tabs must never remount the
               player that is making the sound. */}
           {m.embed && <EmbedPlayer key={m.embed.embedUrl} link={m.embed} onStop={m.stopEmbed} />}
@@ -118,62 +134,30 @@ export function MusicDock() {
         </div>
       </section>
 
-      <div className="pointer-events-auto flex items-stretch gap-1">
+      <div className={`pointer-events-auto flex items-stretch divide-x divide-white/25 border-t border-white/25 bg-ink ${immersive ? 'flex-row-reverse border-r' : 'border-l'}`}>
+        {transport}
         <button
           ref={pillRef}
           onClick={() => m.setOpen(!m.open)}
           aria-expanded={m.open}
           aria-controls="sound-panel"
-          className={`h-9 px-3 flex items-center gap-2 max-w-[min(70vw,22rem)] ${label} rounded-sm border transition-colors focus-visible:outline-accent ${
-            immersive
-              ? 'bg-black/40 backdrop-blur-md border-white/10 text-gray-300 hover:text-accent hover:border-accent'
-              : 'bg-paper/95 backdrop-blur-sm border-hair text-ink hover:border-accent'
-          }`}
+          className={`dock-main relative flex items-center ${DOCK_CELL} ${playingText ? 'max-w-[min(60vw,20rem)] grid-flow-col gap-2.5 px-3.5' : ''}`}
         >
           <SoundBars active={playing} />
-          <span className="shrink-0">SOUND</span>
-          {pillText && (
-            <span className="truncate normal-case tracking-normal text-[0.85rem]">· {pillText}</span>
+          {playingText ? (
+            <span className="truncate text-[0.9rem] font-semibold"><span className="sr-only">Sound, </span>{playingText}</span>
+          ) : (
+            <span
+              className={`dock-name absolute top-0 grid h-full place-items-center bg-ink px-3.5 text-[0.95rem] font-bold ${
+                immersive ? 'is-left left-full' : 'right-full'
+              }`}
+            >
+              Sound
+            </span>
           )}
         </button>
-        {np && (
-          <>
-            <PillButton dark={immersive} onClick={m.togglePlayback} label={np.playing ? 'Pause' : 'Play'}>
-              {np.playing ? '❚❚' : '▶'}
-            </PillButton>
-            <PillButton dark={immersive} onClick={m.nextTrack} label="Next track">
-              ››
-            </PillButton>
-          </>
-        )}
       </div>
     </div>
-  )
-}
-
-function PillButton({
-  dark,
-  onClick,
-  label: aria,
-  children,
-}: {
-  dark: boolean
-  onClick: () => void
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      onClick={onClick}
-      aria-label={aria}
-      className={`h-9 w-9 flex items-center justify-center font-mono text-[0.7rem] rounded-sm border transition-colors focus-visible:outline-accent ${
-        dark
-          ? 'bg-black/40 backdrop-blur-md border-white/10 text-gray-300 hover:text-accent hover:border-accent'
-          : 'bg-paper/95 backdrop-blur-sm border-hair text-ink hover:border-accent'
-      }`}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -191,28 +175,28 @@ function SoundBars({ active }: { active: boolean }) {
 // ── panel sections ───────────────────────────────────────────────────────────
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className={`${label} text-accent mb-2`}>{children}</p>
+  return <p className="text-[1rem] font-bold leading-snug">{children}</p>
 }
 
 function Note({ children }: { children: React.ReactNode }) {
-  return <p className="font-mono text-mute text-[0.66rem] leading-relaxed">{children}</p>
+  return <p className="text-[0.9rem] leading-snug text-mute">{children}</p>
 }
 
 function EmbedPlayer({ link, onStop }: { link: MusicLink; onStop: () => void }) {
   const spotify = link.provider === 'spotify'
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <SectionLabel>NOW PLAYING · {linkLabel(link).toUpperCase()}</SectionLabel>
-        <button onClick={onStop} className={`${textButton} mb-2`}>
-          STOP
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <SectionLabel>Playing a {linkLabel(link)}</SectionLabel>
+        <button onClick={onStop} className={textButton}>
+          Stop
         </button>
       </div>
       <iframe
         title={`${PROVIDER_NAME[link.provider]} player`}
         src={link.embedUrl}
         height={embedHeight(link)}
-        className="w-full border-0 rounded-sm bg-paper-2"
+        className="w-full border-0 bg-fog"
         // Permission and sandbox values from each provider's own embed snippet.
         allow={
           spotify
@@ -225,15 +209,11 @@ function EmbedPlayer({ link, onStop }: { link: MusicLink; onStop: () => void }) 
             : 'allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation'
         }
       />
-      <div className="flex items-center justify-between mt-2 gap-3">
+      <div className="mt-2 flex items-start justify-between gap-4">
         <Note>Playing in {PROVIDER_NAME[link.provider]}’s own player. What you hear depends on your account there.</Note>
-        <a
-          href={link.openUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`${textButton} shrink-0`}
-        >
-          OPEN ↗
+        <a href={link.openUrl} target="_blank" rel="noopener noreferrer" className={`${textButton} shrink-0`}>
+          Open
+          <span className="sr-only"> in {PROVIDER_NAME[link.provider]}, new tab</span>
         </a>
       </div>
     </div>
@@ -244,16 +224,11 @@ function NowPlayingRow() {
   const { nowPlaying: np } = useMusic()
   if (!np) return null
   return (
-    <div>
-      <SectionLabel>NOW PLAYING · {PROVIDER_NAME[np.provider].toUpperCase()}</SectionLabel>
-      <div className="flex items-center gap-3">
-        <Artwork src={np.image} />
-        <div className="min-w-0">
-          <p className="text-ink leading-tight truncate" style={{ fontSize: '1.05rem' }}>
-            {np.title}
-          </p>
-          <p className="font-mono text-mute text-[0.7rem] truncate">{np.artist}</p>
-        </div>
+    <div className="flex items-center gap-3.5">
+      <Artwork src={np.image} />
+      <div className="min-w-0">
+        <p className="truncate text-[1.1rem] font-bold leading-tight">{np.title}</p>
+        <p className="truncate text-[0.92rem] text-mute">{np.artist}, on {PROVIDER_NAME[np.provider]}</p>
       </div>
     </div>
   )
@@ -261,9 +236,9 @@ function NowPlayingRow() {
 
 function Artwork({ src }: { src?: string }) {
   return src ? (
-    <img src={src} alt="" className="w-10 h-10 shrink-0 object-cover bg-paper-2" loading="lazy" />
+    <img src={src} alt="" className="h-12 w-12 shrink-0 bg-fog object-cover" loading="lazy" />
   ) : (
-    <span aria-hidden className="w-10 h-10 shrink-0 bg-paper-2 border border-hair" />
+    <span aria-hidden className="h-12 w-12 shrink-0 bg-fog" />
   )
 }
 
@@ -278,17 +253,15 @@ function PlaylistList<T extends PlaylistRow>({
 }) {
   if (!rows.length) return <Note>{empty}</Note>
   return (
-    <ul className="flex flex-col border-t border-hair">
+    <ul className="-mx-4 border-t border-hair sm:-mx-5">
       {rows.map((row) => (
-        <li key={row.id} className="border-b border-hair">
+        <li key={row.id} className="border-b border-hair last:border-b-0">
           <button
             onClick={() => onPick(row)}
-            className="w-full flex items-center gap-3 py-2 text-left group focus-visible:outline-accent"
+            className="gauge-host ring-in flex w-full items-center gap-3.5 px-4 py-2 text-left transition-colors duration-150 hover:bg-ink hover:text-paper sm:px-5"
           >
             <Artwork src={row.image} />
-            <span className="text-ink truncate group-hover:text-accent transition-colors" style={{ fontSize: '0.98rem' }}>
-              {row.name}
-            </span>
+            <span className="truncate text-[1rem] font-semibold">{row.name}</span>
           </button>
         </li>
       ))}
@@ -323,23 +296,23 @@ function AccountBlock({
     <div className="flex flex-col gap-3">
       {status === 'signed-out' && (
         <>
-          <p className="text-ink leading-snug" style={{ fontSize: '1.1rem' }}>
-            Play your own {name} while you browse.
+          <p className={`text-[1.5rem] leading-[1] [font-stretch:84%] ${TITLE}`}>
+            Play your own {name} while you browse
           </p>
-          <button onClick={onConnect} className={inkButton}>
-            CONNECT {name.toUpperCase()}
+          <button onClick={onConnect} className="btn-primary h-14 w-full !justify-start text-[1.05rem]">
+            Connect {name}
           </button>
           <Note>{intro}</Note>
         </>
       )}
-      {status === 'starting' && <p className={`${label} text-mute`}>CONNECTING TO {name.toUpperCase()}…</p>}
+      {status === 'starting' && <SectionLabel>Connecting to {name}…</SectionLabel>}
       {(status === 'ready' || status === 'error') && (
         <>
-          <div className="flex items-center justify-between">
-            <SectionLabel>{status === 'ready' ? 'YOUR PLAYLISTS' : `${name.toUpperCase()} · UNAVAILABLE`}</SectionLabel>
+          <div className="flex items-center justify-between gap-3">
+            <SectionLabel>{status === 'ready' ? 'Your playlists' : `${name} is unavailable`}</SectionLabel>
             {(status === 'ready' || signedInWhenBroken) && (
-              <button onClick={onDisconnect} className={`${textButton} mb-2`}>
-                DISCONNECT
+              <button onClick={onDisconnect} className={textButton}>
+                Disconnect
               </button>
             )}
           </div>
@@ -347,7 +320,7 @@ function AccountBlock({
         </>
       )}
       {message && (
-        <p role="status" className="font-mono text-ink text-[0.68rem] leading-relaxed border-l-2 border-accent pl-3">
+        <p role="status" className="border-l-[6px] border-accent-deep pl-3 text-[0.95rem] leading-snug">
           {message}
         </p>
       )}
@@ -413,10 +386,10 @@ function HouseMix({ provider }: { provider: MusicProvider }) {
   return (
     <button
       onClick={() => playLink(link)}
-      className="flex items-center justify-between border border-hair hover:border-accent px-4 h-12 transition-colors group focus-visible:outline-accent"
+      className="flex min-h-[3.25rem] w-full items-center justify-between gap-3 text-left transition-colors duration-150 hover:text-accent-deep"
     >
-      <span className={`${label} text-ink group-hover:text-accent transition-colors`}>BUDDINGTON HOUSE MIX</span>
-      <span className="font-jp text-mute text-[0.8rem]">バディントン</span>
+      <span className="text-[1rem] font-bold">Buddington house mix</span>
+      <span className="font-jp text-[0.95rem] text-mute" lang="ja">バディントン</span>
     </button>
   )
 }
@@ -439,12 +412,11 @@ function PasteLink() {
         setTab(link.provider)
         playLink(link)
       }}
-      className="flex flex-col gap-1"
     >
-      <label htmlFor="sound-link" className={`${label} text-mute`}>
-        PASTE A PLAYLIST, ALBUM OR TRACK LINK
+      <label htmlFor="sound-link" className="block text-[1rem] font-bold leading-snug">
+        Paste a playlist, album or track link
       </label>
-      <div className="flex">
+      <div className="mt-3 flex border border-ink">
         <input
           id="sound-link"
           value={value}
@@ -458,18 +430,18 @@ function PasteLink() {
           placeholder={tab === 'spotify' ? 'open.spotify.com/playlist/…' : 'music.apple.com/…/playlist/…'}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? 'sound-link-error' : undefined}
-          className="min-w-0 flex-1 h-10 px-3 bg-transparent border border-hair border-r-0 text-ink font-mono text-[0.72rem] placeholder:text-mute/60 focus:border-accent focus:outline-none transition-colors"
+          className="ring-in h-12 min-w-0 flex-1 bg-transparent px-3 text-[1rem] placeholder:text-mute"
         />
         <button
           type="submit"
           disabled={!value.trim()}
-          className={`h-10 px-4 bg-ink text-paper ${label} hover:bg-accent hover:text-ink transition-colors disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-accent`}
+          className="bg-ink px-5 text-[1rem] font-bold text-paper transition-colors duration-150 hover:bg-accent-deep disabled:bg-fog disabled:text-mute"
         >
-          PLAY
+          Play
         </button>
       </div>
       {error && (
-        <p id="sound-link-error" role="alert" className="font-mono text-ink text-[0.66rem] mt-1">
+        <p id="sound-link-error" role="alert" className="mt-2 text-[0.95rem] font-semibold text-signal">
           {error}
         </p>
       )}
@@ -482,7 +454,7 @@ function Recent() {
   if (!recent || recent.embedUrl === embed?.embedUrl) return null
   return (
     <button onClick={() => playLink(recent)} className={`${textButton} text-left`}>
-      ↻ PLAY AGAIN · {linkLabel(recent).toUpperCase()}
+      Play the last {linkLabel(recent)} again
     </button>
   )
 }
@@ -494,10 +466,10 @@ function DevHint() {
   const off = tab === 'spotify' ? spotify.status === 'off' : apple.status === 'off'
   if (!off) return null
   return (
-    <p className="font-mono text-mute text-[0.6rem] leading-relaxed border border-dashed border-hair p-2">
-      DEV · {tab === 'spotify'
-        ? 'Connect is hidden: set VITE_SPOTIFY_CLIENT_ID (see .env.example).'
-        : 'Connect is hidden: run `netlify dev` with the APPLE_MUSIC_* variables (see .env.example).'}{' '}
+    <p className="text-[0.85rem] leading-snug text-mute">
+      Development note: {tab === 'spotify'
+        ? 'connect is hidden, set VITE_SPOTIFY_CLIENT_ID (see .env.example).'
+        : 'connect is hidden, run `netlify dev` with the APPLE_MUSIC_* variables (see .env.example).'}{' '}
       Pasted links work without either.
     </p>
   )

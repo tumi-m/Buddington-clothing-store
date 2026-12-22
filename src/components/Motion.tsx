@@ -109,37 +109,3 @@ export function WordReveal({
     </Tag>
   )
 }
-
-export interface MarqueeProps {
-  /** Items repeated across the band. */
-  items: string[]
-  /** Seconds for one full pass. Longer reads calmer. */
-  duration?: number
-  /** Run the band right-to-left instead. */
-  reverse?: boolean
-  className?: string
-}
-
-/**
- * Continuous ticker band. The track renders the item list twice and translates
- * by -50%, so the loop is seamless; hovering pauses it. Decorative, so the
- * whole band is hidden from assistive tech.
- */
-export function Marquee({ items, duration = 34, reverse = false, className = '' }: MarqueeProps) {
-  const run = [...items, ...items]
-  return (
-    <div
-      className={`marquee overflow-hidden ${reverse ? 'marquee-reverse' : ''} ${className}`}
-      aria-hidden="true"
-    >
-      <div className="marquee-track" style={{ ['--marquee-duration' as string]: `${duration}s` }}>
-        {run.map((item, i) => (
-          <span key={i} className="flex shrink-0 items-center whitespace-nowrap">
-            <span className="px-6 text-[0.82rem] tracking-tight">{item}</span>
-            <span className="text-accent" aria-hidden="true">◆</span>
-          </span>
-        ))}
-      </div>
-    </div>
-  )
-}

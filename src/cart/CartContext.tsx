@@ -181,5 +181,5 @@ export function useCart(): CartContextValue {
  *  Defensive about its input: a price is never worth crashing a render over. */
 export function formatMoney(amount: number, currency = '£'): string {
   const n = Number(amount)
-  return `${currency} ${(Number.isFinite(n) ? n : 0).toLocaleString('en-GB')}`
+  return `${currency}${(Number.isFinite(n) ? n : 0).toLocaleString('en-GB')}`
 }

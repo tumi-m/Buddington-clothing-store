@@ -15,28 +15,36 @@ html, body, #root {
   background: #ffffff;
 }
 
+/* Only the glyphs of the Japanese wordmark. Anything else set in font-jp falls
+   through to the system serif. */
+@font-face {
+  font-family: 'Noto Serif JP';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/noto-serif-jp-buddington.woff2') format('woff2');
+  unicode-range: U+30A3, U+30C7, U+30C8, U+30D0, U+30F3;
+}
+
 body {
-  color: #0d0e12;
-  font-family: 'Inter Variable', 'Inter', system-ui, 'Helvetica Neue', sans-serif;
+  color: #0b0d12;
+  font-family: 'Archivo Variable', system-ui, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* Headings read as a modern product site: tight, dense, sentence-case. */
 h1, h2, h3 {
-  letter-spacing: -0.022em;
-  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-weight: 700;
 }
 
-/* Custom scrollbar — neutral, unobtrusive */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #d7dae0;
-  border-radius: 999px;
+  background: #b9bec7;
   border: 3px solid #ffffff;
 }
-::-webkit-scrollbar-thumb:hover { background: #bcc1ca; }
+::-webkit-scrollbar-thumb:hover { background: #0b0d12; }
 
 /* Hide scrollbars on swipeable strips (garment carousel, mobile nav) while
    keeping them scrollable. */
@@ -44,29 +52,21 @@ h1, h2, h3 {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 @layer components {
-  /* Primary call to action — solid accent, soft glow on hover. */
+  /* The one action. A slab of cobalt; its type opens on hover. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5
-           text-[0.9rem] font-medium text-white transition-all duration-200
-           hover:bg-accent-deep hover:shadow-glow focus-visible:outline-accent;
+    @apply inline-flex min-h-[2.75rem] items-center justify-center gap-2 bg-accent-deep px-6 py-2.5
+           text-[0.95rem] font-semibold text-white
+           transition-colors duration-150 hover:bg-ink;
   }
-  /* Secondary — quiet outline on the white canvas. */
+  /* Everything else that is a button: an ink outline that fills. */
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-hair bg-paper
-           px-5 py-2.5 text-[0.9rem] font-medium text-ink transition-all duration-200
-           hover:border-accent hover:text-accent focus-visible:outline-accent;
+    @apply inline-flex min-h-[2.75rem] items-center justify-center gap-2 border border-ink bg-paper px-6 py-2.5
+           text-[0.95rem] font-semibold text-ink
+           transition-colors duration-150 hover:bg-ink hover:text-paper;
   }
-  /* Surface card — the repeating unit of the whole site. */
-  .card {
-    @apply rounded-xl2 border border-hair bg-paper transition-all duration-300;
-  }
-  .card-hover {
-    @apply hover:-translate-y-0.5 hover:border-transparent hover:shadow-lift;
-  }
-  /* Small pill label, e.g. a product code or section eyebrow. */
+  /* App's not-found line. */
   .pill {
-    @apply inline-flex items-center rounded-full border border-hair bg-paper-2
-           px-3 py-1 font-mono text-[0.7rem] text-mute;
+    @apply inline-flex items-center font-mono text-[0.8rem] text-mute;
   }
 
   /* Skip link: out of the way until it is focused, then a normal button. */
@@ -84,25 +84,16 @@ h1, h2, h3 {
 
   /* ── Overlay chrome for the 3D experience, which stays dark ───────────── */
   .glass {
-    @apply rounded-xl border border-white/10 bg-black/55 backdrop-blur-md;
+    @apply border border-white/15 bg-black/60 backdrop-blur-md;
   }
   .chip {
-    @apply rounded-full border border-white/15 px-2.5 py-1 text-[0.72rem] text-white/55
-           transition-all duration-200 hover:border-white/30 hover:text-white
+    @apply border border-white/20 px-2.5 py-1 text-[0.72rem] text-white/70
+           transition-colors duration-200 hover:border-white/30 hover:text-white
            focus-visible:outline-accent;
   }
   .chip-on {
-    @apply border-transparent bg-accent text-white hover:bg-accent-deep hover:text-white;
+    @apply border-transparent bg-accent-deep text-white hover:bg-accent hover:text-white;
   }
-}
-
-/* Reveal motion — restrained, product-site cadence */
-@keyframes buddington-reveal {
-  from { opacity: 0; transform: translateY(14px); }
-  to   { opacity: 1; transform: none; }
-}
-.reveal {
-  animation: buddington-reveal 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* ── Scroll-driven reveal system ──────────────────────────────────────────
@@ -144,121 +135,118 @@ h1, h2, h3 {
   clip-path: circle(75% at 50% 50%);
 }
 
-/* Legacy alias — existing markup that uses the original class keeps working. */
-.reveal-scroll {
-  opacity: 0;
-  transform: translateY(16px);
-  transition:
-    opacity 700ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.reveal-scroll.is-inview {
-  opacity: 1;
-  transform: none;
-}
-
-/* ── Marquee ticker — continuous horizontal band ─────────────────────────
-   The track holds the content twice; translating by -50% loops seamlessly. */
-@keyframes buddington-marquee {
-  from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(-50%, 0, 0); }
-}
-.marquee-track {
-  display: inline-flex;
-  min-width: 200%;
-  animation: buddington-marquee var(--marquee-duration, 34s) linear infinite;
-}
-.marquee-reverse .marquee-track {
-  animation-direction: reverse;
-}
-.marquee:hover .marquee-track {
-  animation-play-state: paused;
-}
-
 /* ── Scroll progress rail (top of the editorial shell) ───────────────────── */
 .scroll-rail {
   transform: scaleX(var(--sp, 0));
   transform-origin: left center;
 }
 
-/* ── Nav condense — the bar tightens once the page leaves the top ───────── */
-.nav-shell {
-  transition:
-    height 320ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 320ms ease,
-    background-color 320ms ease;
+/* ── The wind gauge ──────────────────────────────────────────────────────
+   Archivo's width axis is the site's one expressive move: type rests closed
+   and opens when something acts on it. --calm and --gale are the two ends. */
+.gauge {
+  font-stretch: var(--calm, 68%);
+  word-spacing: 0.1em;
+  transition: font-stretch 220ms cubic-bezier(0.2, 0.7, 0.2, 1), color 150ms ease-out;
 }
-[data-scrolled='1'] .nav-shell {
-  height: 3.25rem;
-  box-shadow: 0 1px 0 rgba(13, 14, 18, 0.06), 0 8px 24px rgba(13, 14, 18, 0.05);
+.gauge-on,
+.gauge-host:focus-visible .gauge,
+.gauge:focus-visible {
+  font-stretch: var(--gale, 118%);
+}
+@media (hover: hover) {
+  .gauge-host:hover .gauge,
+  .gauge:hover {
+    font-stretch: var(--gale, 118%);
+  }
+}
+/* Holds the open width in reserve, so opening one word never shoves the next. */
+.gauge-hold {
+  display: inline-grid;
+}
+.gauge-hold > * {
+  grid-area: 1 / 1;
+}
+.gauge-hold::after {
+  content: attr(data-hold);
+  grid-area: 1 / 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-stretch: var(--gale, 118%);
 }
 
-/* ── View transition — each screen arrives with one short rise ──────────── */
+/* The bar. On phones the words stay closed, which is what lets every control
+   fit at 320px; from 640px up they have room to open. */
+.nav-word { --calm: 63%; --gale: 63%; }
+.nav-mark { --calm: 63%; --gale: 63%; }
+.nav-bag  { font-stretch: 63%; }
+@media (min-width: 400px) {
+  .nav-word, .nav-bag { font-stretch: 70%; --calm: 70%; --gale: 70%; }
+  .nav-mark { --calm: 74%; --gale: 74%; }
+}
+@media (min-width: 640px) {
+  .nav-word { --calm: 72%; --gale: 114%; }
+  .nav-mark { --calm: 108%; --gale: 125%; }
+  .nav-bag  { font-stretch: 100%; }
+}
+
+/* ── View change — a hard cut with the edge taken off ────────────────────── */
 @keyframes buddington-view-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 .view-enter {
-  animation: buddington-view-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: buddington-view-in 200ms ease-out both;
 }
 
-/* ── Hover choreography for cards ────────────────────────────────────────── */
-.media-zoom {
-  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.group:hover .media-zoom {
-  transform: scale(1.05);
-}
-
-/* ── Scroll parallax ─────────────────────────────────────────────────────
-   Reads --sy (pixels scrolled, set by useScrollChrome) so the layer drifts
-   against the page. No JS per frame beyond the one rAF that sets the var. */
-.parallax-slow  { transform: translate3d(0, calc(var(--sy, 0px) * -0.06), 0); }
-.parallax-media { transform: translate3d(0, calc(var(--sy, 0px) * 0.05), 0) scale(1.08); }
-
-/* ── Bag badge pulse — fires when the count actually changes ───────────────
-   Uses the independent `scale` property rather than `transform` so it
-   composes with the magnetic lean instead of fighting it. */
+/* ── Bag count — opens when the count rises ──────────────────────────────── */
 @keyframes buddington-bump {
-  0%   { scale: 1; }
-  35%  { scale: 1.14; }
-  100% { scale: 1; }
+  0%   { font-stretch: 100%; background-color: #8ea0ff; }
+  40%  { font-stretch: 125%; background-color: #8ea0ff; }
+  100% { font-stretch: 100%; }
 }
 .bump {
-  animation: buddington-bump 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: buddington-bump 440ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* ── Drawer lines deal in one after another ──────────────────────────────── */
-@keyframes buddington-deal {
-  from { opacity: 0; transform: translateX(18px); }
-  to   { opacity: 1; transform: none; }
+/* ── Picture wipe — the campaign photograph comes up over the sample ─────── */
+.wipe {
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.deal-in {
-  animation: buddington-deal 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.piece:has(.piece-open:focus-visible) .wipe,
+.piece:has(.piece-open:focus-visible) .piece-extra {
+  clip-path: inset(0);
+  opacity: 1;
 }
-
-/* ── Confirmation check draws itself ─────────────────────────────────────── */
-@keyframes buddington-draw {
-  to { stroke-dashoffset: 0; }
+.piece:has(.piece-open:focus-visible) .gauge {
+  font-stretch: var(--gale, 118%);
 }
-.check-draw {
-  stroke-dasharray: 32;
-  stroke-dashoffset: 32;
-  animation: buddington-draw 560ms cubic-bezier(0.65, 0, 0.35, 1) 160ms forwards;
-}
-.check-ring {
-  stroke-dasharray: 76;
-  stroke-dashoffset: 76;
-  animation: buddington-draw 640ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+@media (hover: hover) {
+  .piece:hover .wipe {
+    clip-path: inset(0);
+  }
+  .piece:hover .gauge {
+    font-stretch: var(--gale, 118%);
+  }
 }
 
-/* ── Magnetic buttons — the control leans toward the cursor ──────────────── */
-.magnetic {
-  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
-  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+@keyframes buddington-cell-in {
+  from { clip-path: inset(0 0 100% 0); }
+  to   { clip-path: inset(0); }
 }
-.magnetic:active {
-  transition-duration: 80ms;
+.cell-in {
+  animation: buddington-cell-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes buddington-open {
+  from { font-stretch: 62%; }
+  to   { font-stretch: var(--gale, 118%); }
+}
+.type-opens {
+  font-stretch: var(--gale, 118%);
+  animation: buddington-open 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 /* ── Home: "Stand still" ─────────────────────────────────────────────────
@@ -266,7 +254,7 @@ h1, h2, h3 {
    a hard edge; nothing is pinned. The film planes are driven by --sv (scroll
    velocity, 0..1) and --sd (direction) from useStillness. */
 .film {
-  font-family: 'Archivo Variable', 'Inter Variable', system-ui, sans-serif;
+  font-family: 'Archivo Variable', system-ui, sans-serif;
 }
 .film-display {
   font-family: 'Archivo Variable', system-ui, sans-serif;
@@ -341,15 +329,6 @@ h1, h2, h3 {
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* Loud bar (home only): full-width, high contrast, CTA at the wordmark's weight. */
-.nav-loud .nav-shell {
-  height: 4.25rem;
-}
-[data-scrolled='1'] .nav-loud .nav-shell {
-  height: 3.5rem;
-  box-shadow: none;
-}
-
 /* Experience scroll-flight cue — slow restrained pulse */
 @keyframes buddington-cue {
   0%, 100% { opacity: 0.9; }
@@ -359,42 +338,43 @@ h1, h2, h3 {
   animation: buddington-cue 2.4s ease-in-out infinite;
 }
 
-/* GHOST background drift — slow adversarial feel */
-@keyframes buddington-drift {
-  from { background-position: 0 0; }
-  to   { background-position: 512px 512px; }
-}
-.ghost-drift {
-  animation: buddington-drift 24s linear infinite;
-}
-
-/* Accessible focus ring — accent blue */
+/* Focus: one ring, and its colour follows the ground it sits on. */
+:root { --focus: #3a56e0; }
+.bg-paper, .bg-paper-2, .bg-fog { --focus: #3a56e0; }
+.bg-ink, .bg-dark-bg, .bg-dark-card, .glass { --focus: #8ea0ff; }
+.bg-accent-deep { --focus: #ffffff; }
 :focus-visible {
-  outline: 2px solid #4d6bfe;
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
-  border-radius: 4px;
 }
-.focus-ring:focus-visible {
-  outline: 2px solid #4d6bfe;
-  outline-offset: 2px;
+/* Headings and lists that take focus from code, never from the Tab key. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+/* For controls flush to an edge that would clip an outer ring. */
+.ring-in:focus-visible {
+  outline-offset: -3px;
 }
 
-/* Sound dock level bars — three hairlines that move only while playing */
+/* Sound level bars. At rest they are a still level, not three dots. */
 .sound-bars {
   display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 10px;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
 }
 .sound-bars i {
   display: block;
-  width: 2px;
-  height: 3px;
+  width: 3px;
+  height: 100%;
   background: currentColor;
+  transform: scaleY(0.38);
 }
+.sound-bars i:nth-child(2) { transform: scaleY(1); }
+.sound-bars i:nth-child(3) { transform: scaleY(0.62); }
 @keyframes buddington-level {
-  0%, 100% { height: 3px; }
-  50%      { height: 10px; }
+  0%, 100% { transform: scaleY(0.25); }
+  50%      { transform: scaleY(1); }
 }
 .sound-bars.is-playing i { animation: buddington-level 900ms ease-in-out infinite; }
 .sound-bars.is-playing i:nth-child(2) { animation-delay: -300ms; }
@@ -402,25 +382,14 @@ h1, h2, h3 {
 
 /* prefers-reduced-motion — freeze all decorative motion */
 @media (prefers-reduced-motion: reduce) {
-  .reveal,
-  .ghost-drift,
   .flight-cue,
   .view-enter,
-  .marquee-track,
   .sound-bars i,
   .bump,
-  .deal-in,
-  .check-draw,
-  .check-ring {
+  .cell-in,
+  .type-opens {
     animation: none !important;
   }
-  .check-draw,
-  .check-ring {
-    stroke-dashoffset: 0 !important;
-  }
-  .parallax-slow,
-  .parallax-media,
-  .magnetic,
   .tilt,
   .film-plate,
   .film-streak {
@@ -434,8 +403,6 @@ h1, h2, h3 {
     transform: none !important;
     transition: none !important;
   }
-  .sound-bars.is-playing i { height: 7px; }
-  .reveal-scroll,
   .rv {
     opacity: 1 !important;
     transform: none !important;
@@ -446,15 +413,9 @@ h1, h2, h3 {
   .scroll-rail {
     display: none !important;
   }
-  .nav-shell,
-  .media-zoom {
+  .gauge,
+  .wipe {
     transition: none !important;
-  }
-  .group:hover .media-zoom {
-    transform: none !important;
-  }
-  .card-hover:hover {
-    transform: none !important;
   }
   * {
     scroll-behavior: auto !important;
@@ -469,24 +430,203 @@ input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   height: 3px;
-  background: rgba(255, 255, 255, 0.18);
-  outline: none;
-  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: 0;
   background: #4d6bfe;
   cursor: pointer;
 }
 input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: 0;
   background: #4d6bfe;
   cursor: pointer;
   border: none;
+}
+
+/* ── Collection cells ────────────────────────────────────────────────────
+   Each cell is its own container, so one caption works at 3 columns or 12. */
+.filter-word {
+  --calm: 62%;
+  --gale: 108%;
+  font-size: clamp(2.9rem, 4.7vw, 6rem);
+}
+.piece {
+  container-type: inline-size;
+  --calm: 66%;
+  --gale: 116%;
+}
+.piece-field { min-height: clamp(17rem, 118cqw, 40rem); }
+.piece-cap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 1rem;
+  row-gap: 0.3rem;
+  padding: 1rem;
+  font-size: 0.92rem;
+}
+.piece-name   { font-size: clamp(1.15rem, 6cqw, 3.1rem); }
+.piece-price  { font-size: clamp(0.95rem, 3cqw, 1.5rem); white-space: nowrap; }
+.piece-colour { grid-column: 1 / -1; }
+.piece-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.piece-open:focus-visible { outline: none; }
+.piece-open:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+@container (max-width: 15rem) {
+  .piece-cap { grid-template-columns: minmax(0, 1fr); }
+  .piece-elements { padding-inline: 0.75rem; font-stretch: 84%; }
+}
+@media (min-width: 1024px) {
+  .piece-field { min-height: 33rem; }
+  .piece-field-lead { min-height: 28rem; }
+  .piece-cap { padding: 1.1rem 1.5rem 1.25rem; }
+}
+
+/* ── Product page ────────────────────────────────────────────────────────── */
+.gallery-plate {
+  flex: 0 0 86%;
+  aspect-ratio: 4 / 5;
+  scroll-snap-align: start;
+}
+@media (min-width: 1024px) {
+  .gallery-plate { flex: none; }
+}
+.size-word { --calm: 88%; --gale: 125%; }
+.add-word  { --calm: 100%; --gale: 125%; }
+
+/* The name block. --em is each word's own size, set by NameBlock so that the
+   word fills 100cqw exactly at its --gale stretch. */
+.name-block {
+  container-type: inline-size;
+  width: min(100%, 74svh);
+}
+.name-block [data-word] {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+  font-size: calc(var(--em, 15) * 1cqw);
+  line-height: 0.79;
+  margin-top: 0.045em;
+}
+.name-block[data-probe] [data-word] {
+  font-size: 100px;
+  animation: none;
+}
+
+/* Where the bottom of the screen is taken, the sound control hangs from the top
+   bar instead: always in the experience, and on phones while a product page
+   carries its action bar. */
+.sound-dock.hangs {
+  top: 4rem;
+  flex-direction: column-reverse;
+}
+.hangs .sound-panel { clip-path: inset(0 0 100% 0); }
+.hangs .sound-panel.is-open { clip-path: inset(0); }
+@media (max-width: 1023px) {
+  :root:has([data-action-bar]) .sound-dock {
+    top: 4rem;
+    bottom: auto;
+    flex-direction: column-reverse;
+  }
+  :root:has([data-action-bar]) .sound-panel { clip-path: inset(0 0 100% 0); }
+  :root:has([data-action-bar]) .sound-panel.is-open { clip-path: inset(0); }
+}
+
+/* Focus must land clear of the bar above and the sound control below. */
+[data-scroller] { scroll-padding: 5rem 0 3.5rem; }
+
+/* ── Ghost strips ────────────────────────────────────────────────────────
+   --shut is registered so the mask's strips can close on a transition. */
+@property --shut {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+.strips {
+  --shut: 1;
+  transition: --shut 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.strips:focus-visible,
+.strips.is-whole { --shut: 0; }
+@media (hover: hover) {
+  .strips:hover { --shut: 0; }
+}
+.strips-negative .strips-garment {
+  filter: invert(1);
+  transform: translateY(-3.2%);
+}
+.ghost-title {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding-inline: 0.06em;
+  font-size: 21.35vw;
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.045em;
+  line-height: 0.76;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.strips-negative .ghost-title { transform: translateY(-0.05em); }
+
+/* ── Form cells ──────────────────────────────────────────────────────────
+   The whole cell is the field, so the whole cell takes the focus ring. */
+.field:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+  z-index: 1;
+}
+.field input:focus-visible { outline: none; }
+.field.is-wrong::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: #c4212b;
+}
+
+/* ── Sound dock ──────────────────────────────────────────────────────────── */
+.sound-panel {
+  opacity: 0;
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0s linear 220ms;
+}
+.sound-panel.is-open {
+  opacity: 1;
+  clip-path: inset(0);
+  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.sound-body > * {
+  padding: 1rem;
+  border-bottom: 1px solid #0b0d12;
+}
+.sound-body > :last-child { border-bottom: 0; }
+@media (min-width: 640px) {
+  .sound-body > * { padding: 1.125rem 1.25rem; }
+}
+.provider-word { --calm: 75%; --gale: 112%; }
+.dock-name {
+  clip-path: inset(0 0 0 100%);
+  pointer-events: none;
+  transition: clip-path 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.dock-name.is-left { clip-path: inset(0 100% 0 0); }
+.dock-main:focus-visible .dock-name,
+.dock-main[aria-expanded='true'] .dock-name { clip-path: inset(0); }
+@media (hover: hover) {
+  .dock-main:hover .dock-name { clip-path: inset(0); }
 }

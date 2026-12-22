@@ -29,7 +29,7 @@
 
 /* The same family with the width let all the way in: for the lines that talk
    about cloth and cover rather than about the street. */
-.film-display.film-tall { font-stretch: 62%; letter-spacing: -0.025em; line-height: 0.84; }
+.film-display.film-tall { font-stretch: 62%; letter-spacing: -0.025em; word-spacing: 0.1em; line-height: 0.84; }
 /* Sized to its longest word: the whole width of a phone, five columns of a desk. */
 .texture-type { font-size: min(25.5vw, 10rem); }
 @media (min-width: 768px) { .texture-type { font-size: clamp(4rem, 10.6vw, 12.5rem); } }
@@ -68,7 +68,8 @@
   position: absolute;
   left: 50%;
   bottom: 4.6rem;
-  height: calc(100% - 4.6rem);
+  /* Shoulder to shoulder, but the two on the ends keep both sleeves. */
+  height: min(calc(100% - 4.6rem), 34.5vw);
   width: auto;
   max-width: none;
   transform: translateX(-50%);
@@ -84,7 +85,12 @@
   border-top: 1px solid #0b0d12;
   font-size: 0.95rem;
 }
-.lineup-cap > :first-child { font-size: clamp(1.1rem, 1.6vw, 1.7rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.05; white-space: nowrap; }
+.lineup-cap > :first-child { font-size: clamp(1.1rem, 1.6vw, 1.7rem); font-weight: 750; letter-spacing: -0.02em; word-spacing: 0.08em; line-height: 1.05; white-space: nowrap; }
+@media (min-width: 901px) {
+  .lineup { position: relative; padding: 0 2.2vw; }
+  .lineup::after { content: ''; position: absolute; inset: auto 0 4.6rem; height: 1px; background: #0b0d12; }
+  .lineup-cap { border-top-color: transparent; }
+}
 @media (hover: hover) {
   .lineup-piece:hover { flex-grow: 1.7; z-index: 1; }
 }
@@ -93,6 +99,7 @@
   .lineup { overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 0; min-height: 62svh; }
   .lineup-piece, .lineup-piece:hover, .lineup-piece:focus-within { flex: 0 0 min(66vw, 19rem); scroll-snap-align: start; }
   .lineup-piece { --calm: 84%; }
+  .lineup-piece img { height: min(calc(100% - 4.6rem), 120vw); }
 }
 
 /* ── Hidden in the print ─────────────────────────────────────────────────── */
@@ -125,3 +132,7 @@
   .hide-jacket > div { transform: translate3d(34px, 22px, 0); }
   .lineup-piece, .btn-on-dark { transition: none; }
 }
+
+/* ── The gale ────────────────────────────────────────────────────────────── */
+.gale-film { object-position: 50% 60%; }
+@media (max-width: 767px) { .gale-film { object-position: 67% 60%; } }

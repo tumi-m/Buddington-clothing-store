@@ -1,26 +1,27 @@
 // FILE: src/components/FolioBar.tsx
-// Thin section rule under the nav: breadcrumb-style [Buddington / A41] · [SECTION].
-// tone="ink" for the GHOST screen, which keeps a dark surface.
+// The one line of small print each page carries about its pictures. Said once,
+// between the pictures and whatever follows them.
 
 export interface FolioBarProps {
-  roman: string
+  /** Page the line belongs to; names the landmark for assistive tech. */
   section: string
   tone?: 'paper' | 'ink'
+  /** Whether campaign photographs also appear on the page. */
+  photographs?: boolean
 }
 
-export function FolioBar({ roman, section, tone = 'paper' }: FolioBarProps) {
-  const ink = tone === 'ink'
-  const txt = ink ? 'text-paper/50' : 'text-mute'
-  const strong = ink ? 'text-paper/80' : 'text-ink'
+export function FolioBar({ section, tone = 'paper', photographs = true }: FolioBarProps) {
   return (
-    <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-      <div className={`flex items-center gap-2 py-3 font-mono text-[0.68rem] ${txt}`}>
-        <span>Buddington / A41</span>
-        <span aria-hidden="true">·</span>
-        <span>{roman}</span>
-        <span aria-hidden="true">·</span>
-        <span className={strong}>{section}</span>
-      </div>
-    </div>
+    <aside
+      aria-label={`${section}: about the pictures`}
+      className={`border-t px-4 py-5 sm:px-6 lg:px-10 ${
+        tone === 'ink' ? 'border-white/25 bg-ink text-paper/75' : 'border-ink bg-paper text-mute'
+      }`}
+    >
+      <p className="max-w-[60rem] text-[0.92rem] leading-relaxed">
+        The garments shown are digital samples, rendered from their own sewing patterns.
+        {photographs && ' The photographs are from the campaign.'}
+      </p>
+    </aside>
   )
 }
